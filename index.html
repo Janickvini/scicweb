@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plataforma SCIC Web - Simulador de Cenários por Impactos Cruzados</title>
+    <link rel="stylesheet" href="style.css?v=6">
+    <!-- Font Awesome Icons for premium feel -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js for data visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS (xlsx) for Excel parsing -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Supabase Client Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+</head>
+<body>
+
+    <!-- Auth Overlay (Login/Cadastro/Aguardando Aprovação) -->
+    <div id="auth-overlay" style="display: flex; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #0f172a; z-index: 9999; justify-content: center; align-items: center; padding: 1.5rem;">
+        <div class="glass-card" style="width: 100%; max-width: 420px; padding: 2.5rem; display: flex; flex-direction: column; gap: 1.5rem; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4); border-color: rgba(255, 255, 255, 0.08); background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.1);">
+            <div style="text-align: center;">
+                <h2 style="font-family: var(--font-heading); font-size: 1.75rem; margin-bottom: 0.25rem; background: var(--gradient-primary); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-weight: 800;">SCIC Web <span style="font-size: 0.65rem; background: var(--accent-primary); color: white; padding: 0.1rem 0.4rem; border-radius: 4px; font-weight: bold; margin-left: 0.25rem; vertical-align: middle; -webkit-text-fill-color: white; display: inline-block;">PRO</span></h2>
+                <p style="color: #94a3b8; font-size: 0.85rem; margin: 0; line-height: 1.3;">Simulador de Cenários por Impactos Cruzados</p>
+            </div>
+
+            <!-- Login Form -->
+            <form id="form-login" style="display: flex; flex-direction: column; gap: 1.25rem;">
+                <h3 style="font-family: var(--font-heading); font-size: 1.2rem; text-align: center; color: #f8fafc;">Acessar Plataforma</h3>
+                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem;">
+                    <label class="form-label" for="login-email" style="font-size: 0.85rem; font-weight: 500; color: #94a3b8 !important;">E-mail</label>
+                    <input type="email" id="login-email" class="form-input" placeholder="seu@email.com" required style="width: 100%; border-radius: 4px; padding: 0.6rem; background: rgba(255, 255, 255, 0.05) !important; border: 1px solid rgba(255, 255, 255, 0.15) !important; color: #ffffff !important;">
+                </div>
+                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <label class="form-label" for="login-password" style="font-size: 0.85rem; font-weight: 500; color: #94a3b8 !important; margin: 0;">Senha</label>
+                        <a href="#" id="link-go-to-forgot" style="color: #818cf8; font-size: 0.8rem; text-decoration: none;">Esqueceu a senha?</a>
+                    </div>
+                    <input type="password" id="login-password" class="form-input" placeholder="••••••••" required style="width: 100%; border-radius: 4px; padding: 0.6rem; background: rgba(255, 255, 255, 0.05) !important; border: 1px solid rgba(255, 255, 255, 0.15) !important; color: #ffffff !important;">
+                </div>
+                <button type="submit" class="btn btn-primary w-100" style="padding: 0.75rem; font-weight: 600; border-radius: 4px; background: var(--gradient-primary); color: white; border: none; cursor: pointer; transition: 0.2s;">Entrar</button>
+                <p style="text-align: center; font-size: 0.85rem; color: #94a3b8; margin: 0;">Não tem conta? <a href="#" id="link-go-to-register" style="color: #818cf8; font-weight: 600; text-decoration: none;">Cadastre-se</a></p>
+                <div style="text-align: center; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 1rem; margin-top: 0.5rem;">
+                    <a href="scicweb_free.html" style="color: #10b981; font-weight: 600; text-decoration: none; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.4rem;">
+                        <i class="fa-solid fa-play"></i> Acessar Versão de Teste Gratuita
+                    </a>
+                </div>
+            </form>
+
+            <!-- Forgot Password Form -->
+            <form id="form-forgot" style="display: none; flex-direction: column; gap: 1.25rem;">
+                <h3 style="font-family: var(--font-heading); font-size: 1.2rem; text-align: center; color: #f8fafc;">Recuperar Senha</h3>
+                <p style="color: #94a3b8; font-size: 0.85rem; text-align: center; margin: 0; line-height: 1.4;">
+                    Digite seu e-mail cadastrado. Enviaremos as instruções de redefinição de senha para você.
+                </p>
+                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem;">
+                    <label class="form-label" for="forgot-email" style="font-size: 0.85rem; font-weight: 500; color: #94a3b8 !important;">E-mail</label>
+                    <input type="email" id="forgot-email" class="form-input" placeholder="seu@email.com" required style="width: 100%; border-radius: 4px; padding: 0.6rem; background: rgba(255, 255, 255, 0.05) !important; border: 1px solid rgba(255, 255, 255, 0.15) !important; color: #ffffff !important;">
+                </div>
+                <button type="submit" class="btn btn-primary w-100" style="padding: 0.75rem; font-weight: 600; border-radius: 4px; background: var(--gradient-primary); color: white; border: none; cursor: pointer; transition: 0.2s;">Enviar Link de Recuperação</button>
+                <p style="text-align: center; font-size: 0.85rem; color: #94a3b8; margin: 0;">Lembrou a senha? <a href="#" id="link-forgot-to-login" style="color: #818cf8; font-weight: 600; text-decoration: none;">Voltar para Login</a></p>
+            </form>
+
+            <!-- Update Password Form (Triggered from Recovery Email link) -->
+            <form id="form-update-password" style="display: none; flex-direction: column; gap: 1.25rem;">
+                <h3 style="font-family: var(--font-heading); font-size: 1.2rem; text-align: center; color: #f8fafc;">Digite sua Nova Senha</h3>
+                <p style="color: #94a3b8; font-size: 0.85rem; text-align: center; margin: 0; line-height: 1.4;">
+                    Você abriu o link de recuperação de acesso. Digite abaixo a sua nova senha.
+                </p>
+                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem;">
+                    <label class="form-label" for="update-password-input" style="font-size: 0.85rem; font-weight: 500; color: #94a3b8 !important;">Nova Senha</label>
+                    <input type="password" id="update-password-input" class="form-input" placeholder="Mínimo 6 caracteres" minlength="6" required style="width: 100%; border-radius: 4px; padding: 0.6rem; background: rgba(255, 255, 255, 0.05) !important; border: 1px solid rgba(255, 255, 255, 0.15) !important; color: #ffffff !important;">
+                </div>
+                <button type="submit" class="btn btn-primary w-100" style="padding: 0.75rem; font-weight: 600; border-radius: 4px; background: var(--gradient-primary); color: white; border: none; cursor: pointer; transition: 0.2s;">Salvar Nova Senha</button>
+            </form>
+
+            <!-- Register Form -->
+            <form id="form-register" style="display: none; flex-direction: column; gap: 1.25rem;">
+                <h3 style="font-family: var(--font-heading); font-size: 1.2rem; text-align: center; color: #f8fafc;">Criar Conta</h3>
+                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem;">
+                    <label class="form-label" for="register-email" style="font-size: 0.85rem; font-weight: 500; color: #94a3b8 !important;">E-mail</label>
+                    <input type="email" id="register-email" class="form-input" placeholder="seu@email.com" required style="width: 100%; border-radius: 4px; padding: 0.6rem; background: rgba(255, 255, 255, 0.05) !important; border: 1px solid rgba(255, 255, 255, 0.15) !important; color: #ffffff !important;">
+                </div>
+                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem;">
+                    <label class="form-label" for="register-password" style="font-size: 0.85rem; font-weight: 500; color: #94a3b8 !important;">Senha</label>
+                    <input type="password" id="register-password" class="form-input" placeholder="Mínimo 6 caracteres" minlength="6" required style="width: 100%; border-radius: 4px; padding: 0.6rem; background: rgba(255, 255, 255, 0.05) !important; border: 1px solid rgba(255, 255, 255, 0.15) !important; color: #ffffff !important;">
+                </div>
+                <button type="submit" class="btn btn-primary w-100" style="padding: 0.75rem; font-weight: 600; border-radius: 4px; background: var(--gradient-primary); color: white; border: none; cursor: pointer; transition: 0.2s;">Solicitar Cadastro</button>
+                <p style="text-align: center; font-size: 0.85rem; color: #94a3b8; margin: 0;">Já tem conta? <a href="#" id="link-go-to-login" style="color: #818cf8; font-weight: 600; text-decoration: none;">Faça Login</a></p>
+            </form>
+
+            <!-- Pending Approval Screen -->
+            <div id="auth-pending" style="display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 1.25rem; padding: 1rem 0;">
+                <i class="fa-solid fa-clock-rotate-left" style="font-size: 3rem; color: var(--accent-secondary); animation: pulse 2s infinite;"></i>
+                <h3 style="font-family: var(--font-heading); font-size: 1.25rem; color: #f8fafc;">Acesso Pendente</h3>
+                <p style="color: #94a3b8; font-size: 0.9rem; line-height: 1.5; margin: 0;">O seu cadastro foi realizado com sucesso, mas ainda precisa ser <b>aprovado pelo administrador</b> antes de você acessar a plataforma.</p>
+                <div style="background: rgba(255, 255, 255, 0.05); padding: 0.75rem 1rem; border-radius: 4px; font-size: 0.8rem; font-family: monospace; color: #f8fafc; border: 1px solid rgba(255, 255, 255, 0.1); word-break: break-all;" id="pending-user-email"></div>
+                <button class="btn btn-secondary w-100 mt-2" id="btn-auth-logout" style="padding: 0.6rem; border-radius: 4px; cursor: pointer;">Voltar para Login</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="logo-container" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+                <div>
+                    <div class="logo-text">SCIC Web</div>
+                    <div class="logo-sub">Impactos Cruzados</div>
+                </div>
+                <button class="btn btn-secondary btn-small" id="btn-toggle-theme" title="Alternar Tema" style="padding: 0.4rem 0.75rem; border-radius: 4px; font-size: 0.8rem; font-weight: 600; display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0; cursor: pointer;">
+                    <i class="fa-solid fa-sun"></i> <span id="theme-btn-text">Modo Claro</span>
+                </button>
+            </div>
+            
+            <ul class="nav-menu" style="display: flex; flex-direction: column; gap: 0.5rem; flex-grow: 1;">
+                <li class="nav-item active" data-target="section-config">
+                    <i class="fa-solid fa-sliders"></i>
+                    <span>Configuração</span>
+                </li>
+                <li class="nav-item" data-target="section-matriz-o">
+                    <i class="fa-solid fa-square-plus"></i>
+                    <span>Matriz Ocorrência</span>
+                </li>
+                <li class="nav-item" data-target="section-matriz-no">
+                    <i class="fa-solid fa-square-minus"></i>
+                    <span>Matriz Não Ocorrência</span>
+                </li>
+                <li class="nav-item" id="nav-item-results" data-target="section-resultados">
+                    <i class="fa-solid fa-chart-line"></i>
+                    <span>Resultados</span>
+                </li>
+                <li class="nav-item" id="nav-item-admin" data-target="section-admin" style="display: none; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 0.75rem; margin-top: 0.25rem;">
+                    <i class="fa-solid fa-user-shield"></i>
+                    <span>Administrador</span>
+                </li>
+                <li class="nav-item" id="nav-item-logout" style="margin-top: auto; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 0.75rem; color: var(--accent-danger) !important;">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                    <span>Sair da Conta</span>
+                </li>
+            </ul>
+
+            <div class="sidebar-footer">
+                <p>Plataforma SCIC Web</p>
+                <p style="font-size: 0.7rem; margin-top: 0.25rem; line-height: 1.3;">Simulador de Cenários por Impactos Cruzados • v1.0</p>
+                <p style="font-size: 0.65rem; margin-top: 0.25rem; opacity: 0.6;">Copyright © Vinicius Janick 2026</p>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+
+            <!-- CONFIGURATION SECTION -->
+            <section id="section-config" class="content-section active">
+                <div class="section-header">
+                    <div>
+                        <h1 class="section-title">Configurações do Cenário</h1>
+                    </div>
+                    <div class="header-actions">
+
+                        <button class="btn btn-success btn-small" id="btn-import-excel" style="background-color: var(--accent-success); border-color: transparent;" title="Importa dados diretamente de uma planilha Excel">
+                            <i class="fa-solid fa-file-excel"></i> Importar Excel (.xlsm)
+                        </button>
+                        <button class="btn btn-secondary btn-small" id="btn-download-template" title="Baixa uma planilha modelo limpa do Excel">
+                            <i class="fa-solid fa-file-arrow-down"></i> Baixar Modelo Excel
+                        </button>
+                        <button class="btn btn-secondary btn-small" id="btn-import-config" title="Importa configurações em formato JSON">
+                            <i class="fa-solid fa-file-import"></i> Importar JSON
+                        </button>
+                        <button class="btn btn-secondary btn-small" id="btn-export-config" title="Exporta configurações atuais em formato JSON">
+                            <i class="fa-solid fa-file-export"></i> Exportar JSON
+                        </button>
+                        <input type="file" id="file-import-input" style="display: none;" accept=".json">
+                        <input type="file" id="file-import-excel-input" style="display: none;" accept=".xlsx,.xlsm">
+                    </div>
+                </div>
+
+                <p class="section-desc" style="margin-bottom: 1.5rem;">Defina o tamanho do cenário, número de simulações e os parâmetros de cada evento.</p>
+
+                <div class="settings-grid">
+                    <!-- Control Settings Card -->
+                    <div class="glass-card" style="height: fit-content;">
+                        <h3 class="mb-4" style="font-family: var(--font-heading);">Simulação</h3>
+                        
+                        <div class="form-group">
+                            <label class="form-label" for="nEventos">Número de Eventos</label>
+                            <input type="number" id="nEventos" class="form-input" min="2" max="15" value="5">
+                            <span class="input-helper-text">Suporta de 2 a 15 eventos dinamicamente.</span>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="nSimulacoes">Nº de Simulações</label>
+                            <input type="number" id="nSimulacoes" class="form-input" min="1" max="1000000" value="10000">
+                            <span class="input-helper-text">Recomendado: 10.000 ou mais.</span>
+                        </div>
+
+                        <!-- Orthogonal Axes Toggle and selectors -->
+                        <div class="form-group mt-3" style="border-top: 1px solid var(--border-color); padding-top: 1rem;">
+                            <label class="d-flex align-center gap-2" style="font-weight: 600; cursor: pointer;">
+                                <input type="checkbox" id="check-orthogonal-mode" style="width: 16px; height: 16px; accent-color: var(--accent-primary);">
+                                Habilitar Eixos Ortogonais
+                            </label>
+                            <span class="input-helper-text" style="margin-left: 1.5rem; display: block;">Simula 4 rodadas bloqueando as variáveis selecionadas.</span>
+                        </div>
+
+                        <div id="orthogonal-selectors-panel" class="mt-3" style="display: none; flex-direction: column; gap: 0.75rem; background: rgba(15, 23, 42, 0.3); padding: 0.75rem; border-radius: 4px; border: 1px solid var(--border-color);">
+                            <div class="form-group mb-0">
+                                <label class="form-label" for="select-ortho-a" style="font-size: 0.75rem;">Variável A (Eixo X)</label>
+                                <select id="select-ortho-a" class="custom-select mt-1" style="font-size: 0.8rem; padding: 0.3rem 0.5rem; width: 100%; border-radius: 4px;"></select>
+                            </div>
+                            <div class="form-group mb-0">
+                                <label class="form-label" for="select-ortho-b" style="font-size: 0.75rem;">Variável B (Eixo Y)</label>
+                                <select id="select-ortho-b" class="custom-select mt-1" style="font-size: 0.8rem; padding: 0.3rem 0.5rem; width: 100%; border-radius: 4px;"></select>
+                            </div>
+                        </div>
+
+                        <button class="btn btn-primary w-100 mt-4" id="btn-run-simulation">
+                            <i class="fa-solid fa-play"></i> Rodar Simulação
+                        </button>
+                    </div>
+
+                    <!-- Events Setup Card -->
+                    <div class="glass-card">
+                        <h3 class="mb-4" style="font-family: var(--font-heading);">Cadastro de Eventos</h3>
+                        <div class="table-container">
+                            <table class="custom-table" id="table-events">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 80px;">ID</th>
+                                        <th>Nome do Evento</th>
+                                        <th style="width: 140px;">Prob. Inicial (0-1)</th>
+                                        <th style="width: 180px;">Forçar Estado</th>
+                                        <th style="width: 160px;">Ordem Avaliação</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-events">
+                                    <!-- Dynamic content generated by script.js -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- OCCURRENCE IMPACT MATRIX -->
+            <section id="section-matriz-o" class="content-section">
+                <div class="section-header">
+                    <div>
+                        <h1 class="section-title">Matriz de Impacto de Ocorrência</h1>
+                        <p class="section-desc">Se o evento da <b>linha</b> ocorrer, qual o fator multiplicador do impacto no evento da <b>coluna</b>?</p>
+                    </div>
+                    <div class="header-actions">
+                        <button class="btn btn-secondary btn-small btn-clear-matrix" data-matrix="ocorrencia">
+                            <i class="fa-solid fa-eraser"></i> Resetar para 1
+                        </button>
+                    </div>
+                </div>
+
+                <div class="glass-card">
+                    <div class="info-box">
+                        <i class="fa-solid fa-circle-info"></i>
+                        <p>
+                            Fator de Impacto (I): <b>1.0</b> significa nenhum impacto. Fatores <b>&gt; 1.0</b> aumentam a probabilidade do evento alvo.
+                            Fatores <b>&lt; 1.0</b> diminuem a probabilidade (sendo 0.0 o impacto negativo máximo, forçando a não ocorrência).
+                            As diagonais representam o evento influenciando a si mesmo e são fixadas em 1.0.
+                        </p>
+                    </div>
+                    <div class="matrix-container">
+                        <table class="matrix-table" id="table-matrix-o">
+                            <!-- Dynamically generated -->
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- NON-OCCURRENCE IMPACT MATRIX -->
+            <section id="section-matriz-no" class="content-section">
+                <div class="section-header">
+                    <div>
+                        <h1 class="section-title">Matriz de Impacto de Não Ocorrência</h1>
+                        <p class="section-desc">Se o evento da <b>linha</b> NÃO ocorrer, qual o fator multiplicador do impacto no evento da <b>coluna</b>?</p>
+                    </div>
+                    <div class="header-actions">
+                        <button class="btn btn-secondary btn-small btn-clear-matrix" data-matrix="nao-ocorrencia">
+                            <i class="fa-solid fa-eraser"></i> Resetar para 1
+                        </button>
+                    </div>
+                </div>
+
+                <div class="glass-card">
+                    <div class="info-box">
+                        <i class="fa-solid fa-circle-info"></i>
+                        <p>
+                            Define a influência gerada quando o evento de origem <b>não acontece</b>. A fórmula matemática aplicada para atualizar 
+                            as probabilidades a cada rodada é a mesma da planilha Excel original.
+                        </p>
+                    </div>
+                    <div class="matrix-container">
+                        <table class="matrix-table" id="table-matrix-no">
+                            <!-- Dynamically generated -->
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- RESULTS SECTION -->
+            <section id="section-resultados" class="content-section">
+                <div class="section-header">
+                    <div>
+                        <h1 class="section-title">Dashboard de Resultados</h1>
+                        <p class="section-desc">Análise estatística da simulação de impacto cruzado.</p>
+                    </div>
+                    <div class="header-actions">
+                        <button class="btn btn-secondary btn-small standard-result-element" id="btn-export-csv-ranking">
+                            <i class="fa-solid fa-file-excel"></i> Exportar Ranking (CSV)
+                        </button>
+                        <button class="btn btn-secondary btn-small standard-result-element" id="btn-export-csv-raw">
+                            <i class="fa-solid fa-file-csv"></i> Exportar Logs (CSV)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Stat Cards -->
+                <div class="results-grid standard-result-element">
+                    <div class="stat-card">
+                        <div class="stat-icon">
+                            <i class="fa-solid fa-rotate"></i>
+                        </div>
+                        <div class="stat-info">
+                            <span class="stat-value" id="stat-simulations">0</span>
+                            <span class="stat-label">Simulações Executadas</span>
+                        </div>
+                    </div>
+                    <div class="stat-card secondary">
+                        <div class="stat-icon">
+                            <i class="fa-solid fa-gauge-high"></i>
+                        </div>
+                        <div class="stat-info">
+                            <span class="stat-value" id="stat-time">0 ms</span>
+                            <span class="stat-label">Tempo de Processamento</span>
+                        </div>
+                    </div>
+                    <div class="stat-card success">
+                        <div class="stat-icon">
+                            <i class="fa-solid fa-trophy"></i>
+                        </div>
+                        <div class="stat-info">
+                            <span class="stat-value" id="stat-top-scenario" style="font-size: 1.1rem; line-height: 1.2; margin-top: 0.2rem;">Nenhum</span>
+                            <span class="stat-label">Cenário Mais Provável</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Charts Section -->
+                <div class="charts-grid standard-result-element">
+                    <div class="glass-card">
+                        <h3 class="mb-4" style="font-family: var(--font-heading);">Probabilidades: Inicial vs. Simulado</h3>
+                        <div class="chart-wrapper">
+                            <canvas id="chart-probabilities"></canvas>
+                        </div>
+                    </div>
+                    <div class="glass-card">
+                        <h3 class="mb-4" style="font-family: var(--font-heading);">Top 10 Cenários Mais Frequentes</h3>
+                        <div class="chart-wrapper">
+                            <canvas id="chart-scenarios"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ORTHOGONAL RESULTS SECTION (4 tables) -->
+                <div id="orthogonal-results-container" style="display: none; flex-direction: column; gap: 2rem; width: 100%;">
+                    <div class="glass-card" style="padding: 1.5rem;">
+                        <h3 style="font-family: var(--font-heading); display: flex; align-items: center; gap: 0.5rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem; margin-bottom: 0.5rem;">
+                            <i class="fa-solid fa-circle-nodes" style="color: var(--accent-primary);"></i> Resultados de Eixos Ortogonais (10 Cenários Mais Prováveis por Rodada)
+                        </h3>
+                        <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 1.5rem;">As tabelas abaixo mostram os 10 cenários mais frequentes gerados ao forçar a ocorrência/não ocorrência das duas variáveis selecionadas.</p>
+                    </div>
+
+                    <div class="orthogonal-results-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; width: 100%;">
+                        <!-- Round 1 Table -->
+                        <div class="glass-card" style="padding: 1.5rem;">
+                            <h4 style="font-family: var(--font-heading); color: var(--accent-success); margin-bottom: 1rem; font-size: 1.05rem;" id="ortho-title-r1">Rodada 1 (A Ocorre • B Ocorre)</h4>
+                            <div class="table-container">
+                                <table class="custom-table" style="font-size: 0.85rem; width: 100%;">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 50px;">Pos</th>
+                                            <th>Cenário</th>
+                                            <th style="width: 140px;">Visual</th>
+                                            <th style="text-align: right; width: 80px;">Freq (%)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tbody-ortho-r1">
+                                        <!-- Filled by JS -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        
+                        <!-- Round 2 Table -->
+                        <div class="glass-card" style="padding: 1.5rem;">
+                            <h4 style="font-family: var(--font-heading); color: var(--accent-secondary); margin-bottom: 1rem; font-size: 1.05rem;" id="ortho-title-r2">Rodada 2 (A Ocorre • B Não Ocorre)</h4>
+                            <div class="table-container">
+                                <table class="custom-table" style="font-size: 0.85rem; width: 100%;">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 50px;">Pos</th>
+                                            <th>Cenário</th>
+                                            <th style="width: 140px;">Visual</th>
+                                            <th style="text-align: right; width: 80px;">Freq (%)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tbody-ortho-r2">
+                                        <!-- Filled by JS -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        
+                        <!-- Round 3 Table -->
+                        <div class="glass-card" style="padding: 1.5rem;">
+                            <h4 style="font-family: var(--font-heading); color: var(--accent-primary); margin-bottom: 1rem; font-size: 1.05rem;" id="ortho-title-r3">Rodada 3 (A Não Ocorre • B Ocorre)</h4>
+                            <div class="table-container">
+                                <table class="custom-table" style="font-size: 0.85rem; width: 100%;">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 50px;">Pos</th>
+                                            <th>Cenário</th>
+                                            <th style="width: 140px;">Visual</th>
+                                            <th style="text-align: right; width: 80px;">Freq (%)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tbody-ortho-r3">
+                                        <!-- Filled by JS -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        
+                        <!-- Round 4 Table -->
+                        <div class="glass-card" style="padding: 1.5rem;">
+                            <h4 style="font-family: var(--font-heading); color: var(--text-muted); margin-bottom: 1rem; font-size: 1.05rem;" id="ortho-title-r4">Rodada 4 (A Não Ocorre • B Não Ocorre)</h4>
+                            <div class="table-container">
+                                <table class="custom-table" style="font-size: 0.85rem; width: 100%;">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 50px;">Pos</th>
+                                            <th>Cenário</th>
+                                            <th style="width: 140px;">Visual</th>
+                                            <th style="text-align: right; width: 80px;">Freq (%)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tbody-ortho-r4">
+                                        <!-- Filled by JS -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detailed Tables Section -->
+                <div class="glass-card standard-result-element">
+                    <div class="results-tabs">
+                        <button class="results-tab-btn active" data-tab="tab-ranking">Ranking de Cenários</button>
+                        <button class="results-tab-btn" data-tab="tab-raw-logs">Log Completo de Simulações</button>
+                    </div>
+
+                    <!-- Scenario Ranking Tab -->
+                    <div id="tab-ranking" class="results-tab-content" style="display: block;">
+                        <div class="table-container">
+                            <table class="custom-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 80px;">Posição</th>
+                                        <th>Configuração de Eventos</th>
+                                        <th style="width: 250px;">Representação Visual</th>
+                                        <th style="width: 140px; text-align: right;">Ocorrências</th>
+                                        <th style="width: 140px; text-align: right;">Frequência (%)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-ranking">
+                                    <!-- Dynamic ranking rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Raw Logs Tab -->
+                    <div id="tab-raw-logs" class="results-tab-content" style="display: none;">
+                        <div class="table-container">
+                            <table class="custom-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 120px;">Simulação #</th>
+                                        <th>Cenário Resultante</th>
+                                        <th style="width: 280px;">Representação Visual</th>
+                                        <th style="width: 250px;">Ordem Sorteada de Avaliação</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-raw-logs">
+                                    <!-- Dynamic raw simulation logs -->
+                                </tbody>
+                            </table>
+                        </div>
+                        <!-- Simple Pagination for raw logs to prevent DOM overload -->
+                        <div class="d-flex justify-between align-center mt-4">
+                            <span id="log-pagination-info" style="color: var(--text-secondary); font-size: 0.9rem;">Mostrando 1-100 de 10000</span>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-secondary btn-small" id="btn-prev-log-page">Anterior</button>
+                                <button class="btn btn-secondary btn-small" id="btn-next-log-page">Próximo</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            <!-- ADMIN SECTION -->
+            <section id="section-admin" class="content-section">
+                <div class="section-header">
+                    <div>
+                        <h1 class="section-title">Controle de Usuários</h1>
+                        <p class="section-desc">Aprove e gerencie o acesso de usuários à plataforma.</p>
+                    </div>
+                </div>
+
+                <div class="glass-card" style="padding: 2rem;">
+                    <h3 class="mb-4" style="font-family: var(--font-heading); display: flex; align-items: center; gap: 0.5rem; color: var(--text-primary);">
+                        <i class="fa-solid fa-users" style="color: var(--accent-primary);"></i> Usuários Pendentes de Aprovação
+                    </h3>
+                    <div class="table-container">
+                        <table class="custom-table">
+                            <thead>
+                                <tr>
+                                    <th>E-mail do Usuário</th>
+                                    <th style="width: 200px; text-align: center;">Duração do Acesso</th>
+                                    <th style="width: 150px; text-align: center;">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-pending-users">
+                                <!-- Dynamic rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="glass-card mt-4" style="padding: 2rem;">
+                    <h3 class="mb-4" style="font-family: var(--font-heading); display: flex; align-items: center; gap: 0.5rem; color: var(--text-primary);">
+                        <i class="fa-solid fa-user-check" style="color: var(--accent-success);"></i> Usuários Aprovados
+                    </h3>
+                    <div class="table-container">
+                        <table class="custom-table">
+                            <thead>
+                                <tr>
+                                    <th>E-mail do Usuário</th>
+                                    <th style="width: 120px; text-align: center;">Privilégio</th>
+                                    <th style="width: 220px; text-align: center;">Validade do Acesso</th>
+                                    <th style="width: 150px; text-align: center;">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-approved-users">
+                                <!-- Dynamic rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Spinner Loading Overlay -->
+    <div class="loading-overlay" id="loading-overlay">
+        <div class="spinner"></div>
+        <div class="loading-text">Processando Simulação Monte Carlo...</div>
+        <div style="color: var(--text-secondary);" id="loading-progress-text">Gerando cenários: 0%</div>
+        <div class="progress-container">
+            <div class="progress-bar" id="loading-progress-bar"></div>
+        </div>
+    </div>
+
+    <!-- Javascript Logic -->
+    <script src="script.js"></script>
+</body>
+</html>
