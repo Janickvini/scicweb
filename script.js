@@ -2539,9 +2539,10 @@ function resetMotricidadeMatrix() {
 }
 
 function applyMotCellStyle(inputEl, val) {
-    inputEl.classList.remove("mot-pos", "mot-neg");
+    inputEl.classList.remove("mot-pos", "mot-neg", "mot-zero");
     if (val > 0) inputEl.classList.add("mot-pos");
     else if (val < 0) inputEl.classList.add("mot-neg");
+    else inputEl.classList.add("mot-zero");
 }
 
 function formatMotNumber(val) {
@@ -2566,15 +2567,15 @@ function renderMotricidadeMatrix() {
         const th = document.createElement("th");
         th.className = "col-header";
         th.id = `mot-col-header-${c}`;
-        const varName = motVariables[c].name || `Variável ${c + 1}`;
-        th.title = `V${c + 1}: ${varName}`;
-        th.innerHTML = `<span class="event-badge">V${c + 1}</span>`;
+        const varName = motVariables[c].name || `Evento ${c + 1}`;
+        th.title = `E${c + 1}: ${varName}`;
+        th.innerHTML = `<span class="event-badge">E${c + 1}</span>`;
         headerRow.appendChild(th);
     }
 
     const sumColTh = document.createElement("th");
     sumColTh.className = "mot-sum-header";
-    sumColTh.textContent = "Motr. Σ|x|";
+    sumColTh.textContent = "Motricidade";
     sumColTh.title = "Soma absoluta dos impactos da linha (Motricidade)";
     headerRow.appendChild(sumColTh);
 
@@ -2584,13 +2585,13 @@ function renderMotricidadeMatrix() {
     for (let r = 0; r < motNVariaveis; r++) {
         const tr = document.createElement("tr");
 
-        // Cabeçalho da linha (compacto: apenas V1, V2, ...)
+        // Cabeçalho da linha (compacto: apenas E1, E2, ...)
         const rowTh = document.createElement("th");
         rowTh.className = "row-header";
         rowTh.id = `mot-row-header-${r}`;
-        const rowVarName = motVariables[r].name || `Variável ${r + 1}`;
-        rowTh.title = `V${r + 1}: ${rowVarName}`;
-        rowTh.innerHTML = `<span class="event-badge">V${r + 1}</span>`;
+        const rowVarName = motVariables[r].name || `Evento ${r + 1}`;
+        rowTh.title = `E${r + 1}: ${rowVarName}`;
+        rowTh.innerHTML = `<span class="event-badge">E${r + 1}</span>`;
         tr.appendChild(rowTh);
 
         // Células da matriz (-5 a +5)
@@ -2610,7 +2611,7 @@ function renderMotricidadeMatrix() {
                 input.step = "1";
                 input.value = matrixMotricidade[r][c];
                 input.className = "matrix-cell-input mot-cell-input";
-                input.title = `Impacto de V${r + 1} sobre V${c + 1} (-5 a +5)`;
+                input.title = `Impacto de E${r + 1} sobre E${c + 1} (-5 a +5)`;
                 applyMotCellStyle(input, matrixMotricidade[r][c]);
 
                 input.addEventListener("focus", () => {
@@ -2685,7 +2686,7 @@ function renderMotricidadeMatrix() {
     const depLabelTh = document.createElement("th");
     depLabelTh.className = "mot-sum-header";
     depLabelTh.style.textAlign = "center";
-    depLabelTh.textContent = "Dep. Σ|x|";
+    depLabelTh.textContent = "Dependência";
     depLabelTh.title = "Soma absoluta dos impactos da coluna (Dependência)";
     footerRow.appendChild(depLabelTh);
 
@@ -2721,7 +2722,7 @@ function getMotVariableDisplayInfo(idx) {
             ? cfgEvt.description.trim()
             : "";
     return {
-        label: `V${idx + 1}`,
+        label: `E${idx + 1}`,
         title,
         description
     };
@@ -2779,9 +2780,10 @@ function renderMotricidadePairCards(r, c) {
         const sign = val > 0 ? "+" : "";
         impactBadgeEl.style.display = "inline-block";
         impactBadgeEl.textContent = `${originInfo.label} ➔ ${targetInfo.label}: ${sign}${formatMotNumber(val)}`;
-        impactBadgeEl.classList.remove("mot-pos", "mot-neg");
+        impactBadgeEl.classList.remove("mot-pos", "mot-neg", "mot-zero");
         if (val > 0) impactBadgeEl.classList.add("mot-pos");
         else if (val < 0) impactBadgeEl.classList.add("mot-neg");
+        else impactBadgeEl.classList.add("mot-zero");
     }
 }
 
@@ -2836,7 +2838,7 @@ function calculateMotricidadeDependencia() {
 
         return {
             id: v.id,
-            label: `V${v.id}`,
+            label: `E${v.id}`,
             name: getMotVariableDisplayInfo(idx).title,
             motricidadeRaw: mRaw,
             dependenciaRaw: dRaw,
@@ -2868,13 +2870,7 @@ function updateMotricidadeLive(forceRecreateChart = false) {
     const totalEl = document.getElementById("mot-total-sum");
     if (totalEl) totalEl.textContent = formatMotNumber(data.totalMotricidade);
 
-    // 2. Atualizar badge de média
-    const avgBadge = document.getElementById("motricidade-avg-badge");
-    if (avgBadge) {
-        avgBadge.textContent = `Média de Corte: ${data.avgRawMot.toFixed(2)}`;
-    }
-
-    // 3. Atualizar tabela de classificação estrutural (com edição de nome da variável)
+    // 2. Atualizar tabela de classificação estrutural (com edição de nome e descrição)
     const tbody = document.getElementById("tbody-motricidade");
     if (tbody) {
         tbody.innerHTML = "";
@@ -3121,8 +3117,8 @@ function renderMotricidadeChart(forceRecreate = false, precomputedData = null) {
                             const pt = context.raw;
                             return [
                                 `${pt.label}: ${pt.name}`,
-                                `Motricidade (Σ|Linha|): ${formatMotNumber(pt.mRaw)}`,
-                                `Dependência (Σ|Coluna|): ${formatMotNumber(pt.dRaw)}`,
+                                `Motricidade: ${formatMotNumber(pt.mRaw)}`,
+                                `Dependência: ${formatMotNumber(pt.dRaw)}`,
                                 `Setor: ${pt.quadrant}`
                             ];
                         }
@@ -3135,7 +3131,7 @@ function renderMotricidadeChart(forceRecreate = false, precomputedData = null) {
                     max: xMax,
                     title: {
                         display: true,
-                        text: 'Dependência (Σ|Coluna|) ➔',
+                        text: 'Dependência ➔',
                         color: textColor,
                         font: { family: 'Plus Jakarta Sans', size: 12, weight: '600' }
                     },
@@ -3152,7 +3148,7 @@ function renderMotricidadeChart(forceRecreate = false, precomputedData = null) {
                     max: yMax,
                     title: {
                         display: true,
-                        text: 'Motricidade (Σ|Linha|) ➔',
+                        text: 'Motricidade ➔',
                         color: textColor,
                         font: { family: 'Plus Jakarta Sans', size: 12, weight: '600' }
                     },
@@ -3336,25 +3332,25 @@ function exportXlsxMotricidade() {
 
         // Aba 1: Matriz MxD (-5 a +5) + somas absolutas
         const matrixAoa = [];
-        matrixAoa.push(["Origem \\ Alvo", ...motVariables.map(v => `V${v.id}`), "Motricidade (Soma |x|)"]);
+        matrixAoa.push(["Origem \\ Alvo", ...motVariables.map(v => `E${v.id}`), "Motricidade"]);
 
         motVariables.forEach((v, r) => {
             const info = getMotVariableDisplayInfo(r);
             const rowVals = matrixMotricidade[r].map((val, c) => (r === c ? "-" : val));
-            matrixAoa.push([`V${v.id} - ${info.title}`, ...rowVals, data.items[r].motricidadeRaw]);
+            matrixAoa.push([`E${v.id} - ${info.title}`, ...rowVals, data.items[r].motricidadeRaw]);
         });
-        matrixAoa.push(["Dependência (Soma |x|)", ...data.items.map(i => i.dependenciaRaw), data.totalMotricidade]);
+        matrixAoa.push(["Dependência", ...data.items.map(i => i.dependenciaRaw), data.totalMotricidade]);
 
         const wsMatrix = XLSX.utils.aoa_to_sheet(matrixAoa);
         wsMatrix["!cols"] = [
             { wch: 30 },
             ...motVariables.map(() => ({ wch: 10 })),
-            { wch: 22 }
+            { wch: 16 }
         ];
 
         // Aba 2: Classificação Estrutural (incluindo Descrições para restauração completa)
         const classAoa = [
-            ["ID", "Variável", "Descrição", "Motricidade (Σ|Linha|)", "Dependência (Σ|Coluna|)", "Classificação (Quadrante)"]
+            ["ID", "Evento", "Descrição", "Motricidade", "Dependência", "Classificação (Quadrante)"]
         ];
         data.items.forEach((item, idx) => {
             const info = getMotVariableDisplayInfo(idx);
@@ -3815,7 +3811,7 @@ function renderProjectsList() {
             <div class="project-card-meta">
                 <span><i class="fa-solid fa-layer-group"></i> ${nEvt} eventos</span>
                 <span>•</span>
-                <span><i class="fa-solid fa-compass-drafting"></i> ${nMot} vars.</span>
+                <span><i class="fa-solid fa-table-cells-large"></i> ${nMot} MxD</span>
                 <span>•</span>
                 <span><i class="fa-regular fa-clock"></i> ${updatedDate}</span>
             </div>

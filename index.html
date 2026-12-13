@@ -136,7 +136,7 @@
                     <span>Resultados</span>
                 </li>
                 <li class="nav-item" id="nav-item-motricidade" data-target="section-motricidade">
-                    <i class="fa-solid fa-compass-drafting"></i>
+                    <i class="fa-solid fa-table-cells-large"></i>
                     <span>Motricidade x Dependência</span>
                 </li>
                 <li class="nav-item" id="nav-item-admin" data-target="section-admin" style="display: none; border-top: 1px solid var(--border-soft); padding-top: 0.75rem; margin-top: 0.25rem;">
@@ -624,7 +624,7 @@
                     <div class="glass-card" style="display: flex; flex-direction: column; min-width: 0;">
                         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
                             <h3 style="font-family: var(--font-heading);">Matriz de Impactos (-5 a +5)</h3>
-                            <span class="event-badge" style="font-size: 0.72rem; font-weight: 500;">Linha ➔ Coluna • Soma |x|</span>
+                            <span class="event-badge" style="font-size: 0.72rem; font-weight: 500;">Linha ➔ Coluna</span>
                         </div>
                         <div class="matrix-container" style="padding: 0.25rem 0; flex-grow: 1;">
                             <table class="matrix-table mot-matrix-table" id="table-matrix-motricidade">
@@ -637,7 +637,6 @@
                     <div class="glass-card" style="display: flex; flex-direction: column; min-width: 0;">
                         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
                             <h3 style="font-family: var(--font-heading);">Mapa Cartesiano</h3>
-                            <span id="motricidade-avg-badge" class="event-badge" style="font-size: 0.75rem; font-weight: 500;">Média de Corte: 0.00</span>
                         </div>
                         <div class="chart-wrapper" style="min-height: 440px; flex-grow: 1;">
                             <canvas id="chart-motricidade"></canvas>
@@ -683,10 +682,10 @@
                             <thead>
                                 <tr>
                                     <th style="width: 65px;">ID</th>
-                                    <th style="min-width: 170px;">Variável</th>
+                                    <th style="min-width: 170px;">Evento</th>
                                     <th style="min-width: 220px;">Descrição</th>
-                                    <th style="text-align: right; width: 140px;">Motricidade (Σ|Linha|)</th>
-                                    <th style="text-align: right; width: 140px;">Dependência (Σ|Coluna|)</th>
+                                    <th style="text-align: right; width: 130px;">Motricidade</th>
+                                    <th style="text-align: right; width: 130px;">Dependência</th>
                                     <th style="text-align: center; width: 185px;">Classificação (Quadrante)</th>
                                 </tr>
                             </thead>

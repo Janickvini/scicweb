@@ -1121,6 +1121,12 @@ button {
     background: rgba(239, 68, 68, 0.08);
 }
 
+.mot-cell-input.mot-zero {
+    color: #94A3B8;
+    border-color: rgba(148, 163, 184, 0.35);
+    background: rgba(148, 163, 184, 0.14);
+}
+
 .mot-sum-header {
     background: rgba(92, 103, 222, 0.14) !important;
     color: var(--text-primary) !important;
@@ -1242,6 +1248,12 @@ button {
     background: rgba(239, 68, 68, 0.14);
     color: #F87171;
     border-color: rgba(239, 68, 68, 0.4);
+}
+
+.mot-impact-pill.mot-zero {
+    background: rgba(148, 163, 184, 0.16);
+    color: #94A3B8;
+    border-color: rgba(148, 163, 184, 0.38);
 }
 
 /* ==========================================================================
@@ -1588,6 +1600,12 @@ body.light-theme .mot-cell-input.mot-neg {
     border-color: rgba(239, 68, 68, 0.4);
 }
 
+body.light-theme .mot-cell-input.mot-zero {
+    color: #475569;
+    background: rgba(100, 116, 139, 0.14);
+    border-color: rgba(100, 116, 139, 0.35);
+}
+
 body.light-theme .mot-sum-cell {
     background: rgba(92, 103, 222, 0.08);
     border-color: rgba(92, 103, 222, 0.22);
@@ -1607,6 +1625,12 @@ body.light-theme .mot-impact-pill.mot-pos {
 
 body.light-theme .mot-impact-pill.mot-neg {
     color: #B91C1C;
+}
+
+body.light-theme .mot-impact-pill.mot-zero {
+    color: #475569;
+    background: rgba(100, 116, 139, 0.14);
+    border-color: rgba(100, 116, 139, 0.35);
 }
 
 body.light-theme .project-status-pill.status-saved {
