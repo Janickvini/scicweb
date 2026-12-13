@@ -3556,7 +3556,7 @@ function serializeProjectData() {
     }
 
     return {
-        version: "2.0.3",
+        version: "2.0.5",
         nEventos: nEventos,
         nSimulacoes: nSimulacoes,
         events: events.map((e, idx) => ({
@@ -3930,7 +3930,12 @@ async function handleProjectModalSubmit(e) {
             const nowIso = new Date().toISOString();
             const { data, error } = await supabaseClient
                 .from(PROJECTS_TABLE)
-                .update({ name, description, updated_at: nowIso })
+                .update({
+                    name,
+                    description,
+                    user_email: currentUser.email || "",
+                    updated_at: nowIso
+                })
                 .eq('id', projectModalTargetId)
                 .eq('user_id', currentUser.id)
                 .select()
@@ -3960,6 +3965,7 @@ async function handleProjectModalSubmit(e) {
                 .from(PROJECTS_TABLE)
                 .insert([{
                     user_id: currentUser.id,
+                    user_email: currentUser.email || "",
                     name: name,
                     description: description,
                     data: payload,
@@ -4006,6 +4012,7 @@ async function handleSaveCurrentProject() {
         const { data, error } = await supabaseClient
             .from(PROJECTS_TABLE)
             .update({
+                user_email: currentUser.email || "",
                 data: payload,
                 updated_at: nowIso
             })
@@ -4041,6 +4048,7 @@ async function duplicateProject(projectId) {
             .from(PROJECTS_TABLE)
             .insert([{
                 user_id: currentUser.id,
+                user_email: currentUser.email || "",
                 name: `${orig.name} (Cópia)`,
                 description: orig.description || "",
                 data: orig.data || {},
