@@ -6,6 +6,14 @@ const supabaseClient = supabase.createClient(supabaseUrl, supabaseKey);
 let currentUser = null;
 let currentUserProfile = null;
 
+// Estado de Projetos Salvos (Supabase - tabela "ProjectsIC")
+const PROJECTS_TABLE = 'ProjectsIC';
+let userProjects = [];
+let currentProject = null;
+let isProjectDirty = false;
+let projectModalMode = "create"; // "create" | "save_draft" | "rename"
+let projectModalTargetId = null;
+
 // Estado Global da Aplicação
 let nEventos = 5;
 let nSimulacoes = 10000;
@@ -20,6 +28,16 @@ let simResults = {
     eventSimProbs: [] // Array de probabilidades simuladas finais
 };
 
+// Metadados da última simulação (persistidos junto ao projeto)
+let lastSimState = {
+    hasResults: false,
+    isOrtho: false,
+    nSimulacoesRun: 0,
+    processTime: 0,
+    orthoVarA: 0,
+    orthoVarB: 1
+};
+
 // Dados da simulação de eixos ortogonais
 let orthoRoundsData = [];
 
@@ -30,6 +48,19 @@ const LOGS_PER_PAGE = 100;
 // Gráficos (Chart.js)
 let chartProbabilities = null;
 let chartScenarios = null;
+let chartMotricidade = null;
+
+// Estado Independente de Motricidade x Dependência (-5 a +5)
+let motNVariaveis = 5;
+let motVariables = [];
+let matrixMotricidade = [];
+let lastMotricidadeData = [];
+let motActiveCell = { r: null, c: null };
+let motChartState = {
+    avgDep: 0,
+    avgMot: 0,
+    scatterPoints: []
+};
 
 // Inicialização ao carregar a página
 document.addEventListener("DOMContentLoaded", () => {
@@ -41,6 +72,9 @@ document.addEventListener("DOMContentLoaded", () => {
 function initApp() {
     // Carrega o cenário inicial vazio
     loadDefaultBlankState();
+
+    // Inicializa a matriz independente de Motricidade x Dependência
+    initMotricidadeState();
     
     // Inicializar tema a partir do localStorage
     const savedTheme = localStorage.getItem("theme") || "dark";
@@ -68,6 +102,7 @@ function loadDefaultBlankState() {
         events.push({
             id: i + 1,
             name: "", // Vazio para o usuário digitar
+            description: "",
             probInicial: 0.5,
             forceState: 0,
             order: 0
@@ -107,6 +142,9 @@ function toggleTheme() {
     
     // Atualizar cores dos gráficos ativos
     updateChartThemeColors();
+    if (chartMotricidade) {
+        renderMotricidadeChart(true);
+    }
 }
 
 // Atualiza o ícone e título do botão de alternância de tema
@@ -161,16 +199,58 @@ function setupEventListeners() {
     navItems.forEach(item => {
         item.addEventListener("click", () => {
             const targetId = item.getAttribute("data-target");
-            
-            // Alternar classe ativa no menu
-            navItems.forEach(i => i.classList.remove("active"));
-            item.classList.add("active");
-            
-            // Alternar seções visíveis
-            const sections = document.querySelectorAll(".content-section");
-            sections.forEach(sec => sec.classList.remove("active"));
-            document.getElementById(targetId).classList.add("active");
+            if (!targetId) return;
+            switchToSection(targetId);
         });
+    });
+
+    // Controles da Aba Meus Projetos e Barra de Projeto Ativo
+    const btnCreateProject = document.getElementById("btn-create-project");
+    if (btnCreateProject) btnCreateProject.addEventListener("click", () => openProjectModal("create"));
+
+    const btnCreateFirstProject = document.getElementById("btn-create-first-project");
+    if (btnCreateFirstProject) btnCreateFirstProject.addEventListener("click", () => openProjectModal("create"));
+
+    const btnBarNewProject = document.getElementById("btn-bar-new-project");
+    if (btnBarNewProject) btnBarNewProject.addEventListener("click", () => openProjectModal("create"));
+
+    const btnRefreshProjects = document.getElementById("btn-refresh-projects");
+    if (btnRefreshProjects) btnRefreshProjects.addEventListener("click", () => loadUserProjects());
+
+    const btnSaveProject = document.getElementById("btn-save-project");
+    if (btnSaveProject) btnSaveProject.addEventListener("click", handleSaveCurrentProject);
+
+    const btnBarOpenProjects = document.getElementById("btn-bar-open-projects");
+    if (btnBarOpenProjects) btnBarOpenProjects.addEventListener("click", () => switchToSection("section-projects"));
+
+    const btnCloseProjectModal = document.getElementById("btn-close-project-modal");
+    if (btnCloseProjectModal) btnCloseProjectModal.addEventListener("click", closeProjectModal);
+
+    const btnCancelProjectModal = document.getElementById("btn-cancel-project-modal");
+    if (btnCancelProjectModal) btnCancelProjectModal.addEventListener("click", closeProjectModal);
+
+    const projectModalOverlay = document.getElementById("project-modal-overlay");
+    if (projectModalOverlay) {
+        projectModalOverlay.addEventListener("click", (e) => {
+            if (e.target === projectModalOverlay) closeProjectModal();
+        });
+    }
+
+    const formProjectModal = document.getElementById("form-project-modal");
+    if (formProjectModal) {
+        formProjectModal.addEventListener("submit", handleProjectModalSubmit);
+    }
+
+    // Atalho Ctrl+S / Cmd+S para salvar projeto na nuvem
+    document.addEventListener("keydown", (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+            const authOverlay = document.getElementById("auth-overlay");
+            const isAuthVisible = authOverlay && authOverlay.style.display !== "none";
+            if (!isAuthVisible && currentUser) {
+                e.preventDefault();
+                handleSaveCurrentProject();
+            }
+        }
     });
 
     // Mudança no número de eventos
@@ -182,6 +262,7 @@ function setupEventListeners() {
         inputNEventos.value = val;
         
         updateEventCount(val);
+        markProjectDirty();
     });
 
     // Mudança no número de simulações
@@ -191,6 +272,7 @@ function setupEventListeners() {
         if (isNaN(val) || val < 1) val = 1;
         inputNSimulacoes.value = val;
         nSimulacoes = val;
+        markProjectDirty();
     });
 
     // Botão de rodar simulação
@@ -233,6 +315,38 @@ function setupEventListeners() {
     // Botões de exportação de resultados (CSV)
     document.getElementById("btn-export-csv-ranking").addEventListener("click", exportCsvRanking);
     document.getElementById("btn-export-csv-raw").addEventListener("click", exportCsvRawLogs);
+
+    // Controles de Motricidade x Dependência (Independente)
+    const inputMotN = document.getElementById("mot-n-variaveis");
+    if (inputMotN) {
+        inputMotN.addEventListener("change", () => {
+            let val = parseInt(inputMotN.value);
+            if (isNaN(val) || val < 2) val = 2;
+            if (val > 20) val = 20;
+            inputMotN.value = val;
+            updateMotricidadeCount(val);
+            markProjectDirty();
+        });
+    }
+    const btnMotReset = document.getElementById("btn-mot-reset");
+    if (btnMotReset) {
+        btnMotReset.addEventListener("click", () => {
+            resetMotricidadeMatrix();
+            markProjectDirty();
+        });
+    }
+    const btnImportXlsxMotricidade = document.getElementById("btn-import-xlsx-motricidade");
+    const fileImportMotricidadeXlsx = document.getElementById("file-import-motricidade-xlsx");
+    if (btnImportXlsxMotricidade && fileImportMotricidadeXlsx) {
+        btnImportXlsxMotricidade.addEventListener("click", () => {
+            fileImportMotricidadeXlsx.click();
+        });
+        fileImportMotricidadeXlsx.addEventListener("change", importXlsxMotricidade);
+    }
+    const btnExportXlsxMotricidade = document.getElementById("btn-export-xlsx-motricidade");
+    if (btnExportXlsxMotricidade) {
+        btnExportXlsxMotricidade.addEventListener("click", exportXlsxMotricidade);
+    }
 
     // Paginação de Logs Brutos
     document.getElementById("btn-prev-log-page").addEventListener("click", () => {
@@ -282,6 +396,7 @@ function setupEventListeners() {
             } else {
                 panelOrtho.style.display = "none";
             }
+            markProjectDirty();
         });
     }
 
@@ -291,12 +406,14 @@ function setupEventListeners() {
                 let nextVal = (parseInt(selectOrthoA.value) + 1) % events.length;
                 selectOrthoB.value = nextVal;
             }
+            markProjectDirty();
         });
         selectOrthoB.addEventListener("change", () => {
             if (selectOrthoA.value === selectOrthoB.value) {
                 let nextVal = (parseInt(selectOrthoB.value) + 1) % events.length;
                 selectOrthoA.value = nextVal;
             }
+            markProjectDirty();
         });
     }
 
@@ -451,6 +568,7 @@ function setupEventListeners() {
     if (btnAuthLogout) {
         btnAuthLogout.addEventListener("click", async () => {
             await supabaseClient.auth.signOut();
+            resetSessionProjectState();
             currentUser = null;
             currentUserProfile = null;
             showAuthForm("login");
@@ -462,6 +580,7 @@ function setupEventListeners() {
         navLogout.addEventListener("click", async () => {
             if (confirm("Deseja sair da sua conta?")) {
                 await supabaseClient.auth.signOut();
+                resetSessionProjectState();
                 currentUser = null;
                 currentUserProfile = null;
                 showAuthForm("login");
@@ -481,7 +600,8 @@ function updateEventCount(newCount) {
         for (let i = oldCount; i < newCount; i++) {
             events.push({
                 id: i + 1,
-                name: `Evento ${i + 1}`,
+                name: "",
+                description: "",
                 probInicial: 0.5,
                 forceState: 0, // Normal
                 order: 0 // Aleatório
@@ -541,6 +661,7 @@ function resetMatrix(type) {
         }
     }
     renderMatrix(type);
+    markProjectDirty();
 }
 
 // Renderiza a tabela de eventos (Cadastro)
@@ -549,6 +670,7 @@ function renderEventsTable() {
     tbody.innerHTML = "";
 
     events.forEach((evt, idx) => {
+        if (evt.description === undefined) evt.description = "";
         const tr = document.createElement("tr");
 
         // Coluna ID
@@ -556,11 +678,12 @@ function renderEventsTable() {
         tdId.innerHTML = `<span class="event-badge">E${evt.id}</span>`;
         tr.appendChild(tdId);
 
-        // Coluna Nome do Evento
+        // Coluna Título do Evento
         const tdName = document.createElement("td");
         const inputName = document.createElement("input");
         inputName.type = "text";
-        inputName.value = evt.name;
+        inputName.value = evt.name || "";
+        inputName.placeholder = `Título do Evento ${evt.id}`;
         inputName.className = "table-input";
         inputName.addEventListener("input", (e) => {
             evt.name = e.target.value;
@@ -568,9 +691,24 @@ function renderEventsTable() {
             updateMatrixHeaders();
             // Atualizar os seletores ortogonais!
             populateOrthogonalSelectors();
+            markProjectDirty();
         });
         tdName.appendChild(inputName);
         tr.appendChild(tdName);
+
+        // Coluna Descrição do Evento
+        const tdDesc = document.createElement("td");
+        const inputDesc = document.createElement("input");
+        inputDesc.type = "text";
+        inputDesc.value = evt.description || "";
+        inputDesc.placeholder = `Descrição do Evento ${evt.id}`;
+        inputDesc.className = "table-input";
+        inputDesc.addEventListener("input", (e) => {
+            evt.description = e.target.value;
+            markProjectDirty();
+        });
+        tdDesc.appendChild(inputDesc);
+        tr.appendChild(tdDesc);
 
         // Coluna Probabilidade Inicial
         const tdProb = document.createElement("td");
@@ -587,6 +725,7 @@ function renderEventsTable() {
             if (val > 1) val = 1;
             e.target.value = val;
             evt.probInicial = val;
+            markProjectDirty();
         });
         tdProb.appendChild(inputProb);
         tr.appendChild(tdProb);
@@ -602,6 +741,7 @@ function renderEventsTable() {
         `;
         selectForce.addEventListener("change", (e) => {
             evt.forceState = parseInt(e.target.value);
+            markProjectDirty();
         });
         tdForce.appendChild(selectForce);
         tr.appendChild(tdForce);
@@ -620,6 +760,7 @@ function renderEventsTable() {
         
         selectOrder.addEventListener("change", (e) => {
             evt.order = parseInt(e.target.value);
+            markProjectDirty();
         });
         tdOrder.appendChild(selectOrder);
         tr.appendChild(tdOrder);
@@ -686,6 +827,7 @@ function renderMatrix(type) {
                     if (isNaN(val) || val < 0) val = 0.0;
                     e.target.value = val.toFixed(4); // Formata
                     matrix[r][c] = val;
+                    markProjectDirty();
                 });
             }
             td.appendChild(input);
@@ -859,12 +1001,31 @@ function runSimulation() {
             overlay.style.display = "none";
             
             if (isOrtho) {
+                lastSimState = {
+                    hasResults: true,
+                    isOrtho: true,
+                    nSimulacoesRun: nSimulacoes,
+                    processTime: Math.round(performance.now() - startTime),
+                    orthoVarA: orthoVarA,
+                    orthoVarB: orthoVarB
+                };
+
                 // Renderizar as 4 tabelas de eixos ortogonais
                 renderOrthogonalTables();
+                markProjectDirty();
 
                 // Mover visualização para a aba de resultados
                 document.getElementById("nav-item-results").click();
             } else {
+                lastSimState = {
+                    hasResults: true,
+                    isOrtho: false,
+                    nSimulacoesRun: nSimulacoes,
+                    processTime: processTime,
+                    orthoVarA: 0,
+                    orthoVarB: 1
+                };
+
                 // Atualizar os Cards Estatísticos do Dashboard
                 document.getElementById("stat-simulations").textContent = nSimulacoes.toLocaleString();
                 document.getElementById("stat-time").textContent = `${processTime} ms`;
@@ -884,6 +1045,7 @@ function runSimulation() {
                 renderRankingTable();
                 renderRawLogsTable();
                 renderCharts();
+                markProjectDirty();
 
                 // Mover visualização para a aba de resultados
                 document.getElementById("nav-item-results").click();
@@ -1099,18 +1261,36 @@ function renderRankingTable() {
 // Renderiza a Tabela de Log Bruto de Simulações (com paginação)
 function renderRawLogsTable() {
     const tbody = document.getElementById("tbody-raw-logs");
+    if (!tbody) return;
     tbody.innerHTML = "";
+
+    const infoEl = document.getElementById("log-pagination-info");
+    const prevBtn = document.getElementById("btn-prev-log-page");
+    const nextBtn = document.getElementById("btn-next-log-page");
+
+    // Se o projeto foi restaurado da nuvem (tem ranking salvo, mas o log bruto de 10k linhas não é persistido no banco)
+    if (simResults.raw.length === 0) {
+        if (simResults.ranking.length > 0) {
+            tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--text-secondary); padding: 1.75rem;">Os cards, gráficos e o ranking foram restaurados do projeto salvo na nuvem. Para inspecionar ou exportar o log bruto linha a linha, execute a simulação novamente.</td></tr>`;
+            if (infoEl) infoEl.textContent = "Log bruto não armazenado na nuvem (rode novamente para gerar)";
+        } else {
+            if (infoEl) infoEl.textContent = "Nenhuma simulação executada neste projeto";
+        }
+        if (prevBtn) prevBtn.disabled = true;
+        if (nextBtn) nextBtn.disabled = true;
+        return;
+    }
 
     const startIndex = (currentLogPage - 1) * LOGS_PER_PAGE;
     const endIndex = Math.min(simResults.raw.length, startIndex + LOGS_PER_PAGE);
 
     // Atualizar texto de paginação
     const maxPage = Math.max(1, Math.ceil(simResults.raw.length / LOGS_PER_PAGE));
-    document.getElementById("log-pagination-info").textContent = `Mostrando ${simResults.raw.length === 0 ? 0 : startIndex + 1}-${endIndex} de ${simResults.raw.length.toLocaleString()} (Página ${currentLogPage} de ${maxPage})`;
+    if (infoEl) infoEl.textContent = `Mostrando ${startIndex + 1}-${endIndex} de ${simResults.raw.length.toLocaleString()} (Página ${currentLogPage} de ${maxPage})`;
 
     // Desabilitar botões se necessário
-    document.getElementById("btn-prev-log-page").disabled = (currentLogPage === 1);
-    document.getElementById("btn-next-log-page").disabled = (currentLogPage === maxPage);
+    if (prevBtn) prevBtn.disabled = (currentLogPage === 1);
+    if (nextBtn) nextBtn.disabled = (currentLogPage === maxPage);
 
     const pageData = simResults.raw.slice(startIndex, endIndex);
 
@@ -1365,7 +1545,14 @@ function importConfigJSON(event) {
 
             nEventos = parseInt(config.nEventos);
             nSimulacoes = parseInt(config.nSimulacoes);
-            events = config.events;
+            events = config.events.map((evt, idx) => ({
+                id: evt.id || idx + 1,
+                name: evt.name || "",
+                description: evt.description || "",
+                probInicial: typeof evt.probInicial === "number" ? evt.probInicial : 0.5,
+                forceState: evt.forceState || 0,
+                order: evt.order || 0
+            }));
             matrixOcorrencia = config.matrixOcorrencia;
             matrixNaoOcorrencia = config.matrixNaoOcorrencia;
 
@@ -1377,6 +1564,8 @@ function importConfigJSON(event) {
             renderEventsTable();
             renderMatrix("ocorrencia");
             renderMatrix("nao-ocorrencia");
+            markProjectDirty();
+            markProjectDirty();
 
             alert("Configurações importadas com sucesso!");
         } catch (err) {
@@ -1444,14 +1633,65 @@ function importConfigExcel(event) {
 
             let parsedNSimulacoes = parseInt(rawNSimulacoes) || 10000;
 
-            // 2. Extrair Eventos
+            // Detecta automaticamente as linhas de cada bloco (suporta o novo modelo v2.0.1 e planilhas .xlsm antigas)
+            let eventsHeaderRow = 5;
+            let matrixOStartRow = 24;
+            let matrixNOStartRow = 41;
+
+            let foundEventsHeader = false;
+            let foundMatrixO = false;
+            let foundMatrixNO = false;
+
+            for (let r = 1; r <= 60; r++) {
+                const cellB = getValByColRow(2, r);
+                if (!cellB) continue;
+                const txt = cellB.toString().toLowerCase();
+
+                if (!foundEventsHeader && (txt.includes("título do evento") || txt.includes("titulo do evento") || txt.includes("nome do evento"))) {
+                    eventsHeaderRow = r;
+                    foundEventsHeader = true;
+                } else if (!foundMatrixNO && (txt.includes("não ocorrência") || txt.includes("nao ocorrencia"))) {
+                    matrixNOStartRow = r + 1;
+                    foundMatrixNO = true;
+                } else if (!foundMatrixO && (txt.includes("ocorrência") || txt.includes("ocorrencia"))) {
+                    matrixOStartRow = r + 1;
+                    foundMatrixO = true;
+                }
+            }
+
+            // Fallback para layout legado (.xlsm) se os cabeçalhos não estiverem na posição nova
+            if (!foundEventsHeader && !foundMatrixO && !foundMatrixNO) {
+                eventsHeaderRow = 39;
+                matrixOStartRow = 8;
+                matrixNOStartRow = 24;
+            }
+
+            const eventsStartRow = eventsHeaderRow + 1;
+
+            // 2. Extrair Eventos (detecta dinamicamente a coluna de Descrição no cabeçalho de eventos)
+            let descColIdx = -1;
+            for (let col = 1; col <= 20; col++) {
+                const hdr = getValByColRow(col, eventsHeaderRow);
+                if (hdr && hdr.toString().toLowerCase().includes("descri")) {
+                    descColIdx = col;
+                    break;
+                }
+            }
+
             let newEvents = [];
             for (let i = 0; i < parsedNEventos; i++) {
-                const row = 40 + i; // Começa na linha 40 do excel (equivalente à linha 40 em openpyxl)
+                const row = eventsStartRow + i; // Novo modelo: linhas 6 a 20 (legado: linhas 40 a 54)
                 
-                // Nome do Evento (Coluna B / coluna 2)
+                // Título do Evento (Coluna B / coluna 2)
                 let name = getValByColRow(2, row);
                 name = name ? name.toString().trim() : ""; // Deixa vazio se não tiver, o fallback da UI cuidará disso!
+
+                // Descrição do Evento (coluna detectada pelo cabeçalho, ex: Coluna F)
+                let description = "";
+                if (descColIdx !== -1) {
+                    const rawDesc = getValByColRow(descColIdx, row);
+                    description = rawDesc ? rawDesc.toString().trim() : "";
+                }
                 
                 // Probabilidade Inicial (Coluna C / coluna 3)
                 let probVal = parseFloat(getValByColRow(3, row));
@@ -1486,18 +1726,18 @@ function importConfigExcel(event) {
                 newEvents.push({
                     id: i + 1,
                     name: name,
+                    description: description,
                     probInicial: probVal,
                     forceState: forceVal,
                     order: orderVal
                 });
             }
 
-            // 3. Extrair Matriz de Ocorrência
-            // Começa na linha 8, Coluna C (coluna 3)
+            // 3. Extrair Matriz de Ocorrência (Novo modelo: linhas 24 a 38, Colunas C a Q)
             let newMatrixO = [];
             for (let r = 0; r < parsedNEventos; r++) {
                 let row = [];
-                const excelRow = 8 + r;
+                const excelRow = matrixOStartRow + r;
                 for (let c = 0; c < parsedNEventos; c++) {
                     const excelCol = 3 + c;
                     if (r === c) {
@@ -1513,12 +1753,11 @@ function importConfigExcel(event) {
                 newMatrixO.push(row);
             }
 
-            // 4. Extrair Matriz de Não Ocorrência
-            // Começa na linha 24, Coluna C (coluna 3)
+            // 4. Extrair Matriz de Não Ocorrência (Novo modelo: linhas 41 a 55, Colunas C a Q)
             let newMatrixNO = [];
             for (let r = 0; r < parsedNEventos; r++) {
                 let row = [];
-                const excelRow = 24 + r;
+                const excelRow = matrixNOStartRow + r;
                 for (let c = 0; c < parsedNEventos; c++) {
                     const excelCol = 3 + c;
                     if (r === c) {
@@ -1549,6 +1788,7 @@ function importConfigExcel(event) {
             renderEventsTable();
             renderMatrix("ocorrencia");
             renderMatrix("nao-ocorrencia");
+            markProjectDirty();
 
             if (overlay) {
                 progressBar.style.width = "100%";
@@ -1656,80 +1896,95 @@ function exportCsvRawLogs() {
     link.remove();
 }
 
-// Gera e baixa uma planilha modelo limpa do Excel (.xlsx) usando o SheetJS
+// Gera e baixa uma planilha modelo limpa do Excel (.xlsx) usando o SheetJS (15 eventos + Título + Descrição)
 function downloadExcelTemplate() {
     try {
-        const defaultNEventos = 12; // Criamos um modelo completo para 12 eventos
+        const defaultNEventos = 15; // Máximo suportado pelo SCIC Web (15 eventos)
         const defaultNSimulacoes = 10000;
         
-        // 1. Inicializar uma grade de arrays de tamanho 60x15
+        // 1. Inicializar uma grade de arrays de tamanho 60x18 (Colunas A até R)
         const aoa = [];
         for (let i = 0; i < 60; i++) {
-            aoa.push(new Array(15).fill(null));
+            aoa.push(new Array(18).fill(null));
         }
 
-        // 2. Escrever parâmetros e rótulos
+        // 2. Parâmetros gerais (Linhas 2 e 3)
         aoa[1][1] = "Número de Eventos:"; // B2
         aoa[1][2] = defaultNEventos;       // C2
         
         aoa[2][1] = "Número de Simulações:"; // B3
         aoa[2][2] = defaultNSimulacoes;      // C3
 
-        // 3. Matriz de Ocorrência
-        aoa[6][1] = "MATRIZ DE IMPACTO DE OCORRÊNCIA (Se linha ocorre, afeta coluna)"; // B7
-        for (let c = 0; c < defaultNEventos; c++) {
-            aoa[6][2 + c] = `E${c + 1}`; // Cabeçalho de colunas C7, D7, etc.
-        }
-        for (let r = 0; r < defaultNEventos; r++) {
-            aoa[7 + r][1] = `Evento ${r + 1}`; // Coluna B (B8, B9, etc.)
-            for (let c = 0; c < defaultNEventos; c++) {
-                aoa[7 + r][2 + c] = 1.0; // Fatores neutros
-            }
+        // 3. Tabela de Configurações de Eventos (Cabeçalho linha 5, Dados linhas 6 a 20)
+        aoa[4][1] = "Título do Evento\n(Dê um título ao evento)"; // B5
+        aoa[4][2] = "Probabilidade Inicial"; // C5
+        aoa[4][3] = "Probabilidade Backup (Cole o mesmo valor de C)"; // D5
+        aoa[4][4] = "Forçar Estado (0=Normal, 1= Forçar Ocorrência, 2=Forçar Não Ocorrência)"; // E5
+        aoa[4][5] = "Descrição do Evento"; // F5:I5 (mesclado)
+        aoa[4][9] = "Ordem de Avaliação (0=Aleatório, 1-15=Passo Fixo)"; // J5
+
+        const merges = [
+            { s: { r: 4, c: 5 }, e: { r: 4, c: 8 } } // Mescla cabeçalho F5:I5
+        ];
+
+        for (let i = 0; i < defaultNEventos; i++) {
+            const rowIdx = 5 + i; // Linhas 6 a 20 do Excel
+            aoa[rowIdx][1] = `Evento ${i + 1}`; // Coluna B (Título)
+            aoa[rowIdx][2] = 0.5; // Coluna C (Prob. Inicial)
+            aoa[rowIdx][3] = 0.5; // Coluna D (Backup)
+            aoa[rowIdx][4] = 0;   // Coluna E (Forçar Estado)
+            aoa[rowIdx][5] = "";  // Coluna F:I (Descrição do Evento)
+            aoa[rowIdx][9] = 0;   // Coluna J (Ordem de Avaliação)
+            merges.push({ s: { r: rowIdx, c: 5 }, e: { r: rowIdx, c: 8 } });
         }
 
-        // 4. Matriz de Não Ocorrência
-        aoa[22][1] = "MATRIZ DE IMPACTO DE NÃO OCORRÊNCIA (Se linha NÃO ocorre, afeta coluna)"; // B23
+        // 4. Matriz de Ocorrência (Cabeçalho linha 23, Dados linhas 24 a 38, Colunas C a Q)
+        aoa[22][1] = "MATRIZ DE IMPACTO DE OCORRÊNCIA (Se linha ocorre, afeta coluna)"; // B23
         for (let c = 0; c < defaultNEventos; c++) {
-            aoa[22][2 + c] = `E${c + 1}`; // Cabeçalhos C23, D23, etc.
+            aoa[22][2 + c] = `E${c + 1}`; // Cabeçalho de colunas C23 até Q23
         }
         for (let r = 0; r < defaultNEventos; r++) {
-            aoa[23 + r][1] = `Evento ${r + 1}`; // Coluna B (B24, B25, etc.)
+            aoa[23 + r][1] = `Evento ${r + 1}`; // Coluna B (B24 até B38)
             for (let c = 0; c < defaultNEventos; c++) {
                 aoa[23 + r][2 + c] = 1.0; // Fatores neutros
             }
         }
 
-        // 5. Tabela de Configurações de Eventos
-        aoa[38][1] = "Nome do Evento"; // B39
-        aoa[38][2] = "Probabilidade Inicial"; // C39
-        aoa[38][3] = "Probabilidade Backup (Cole o mesmo valor de C)"; // D39
-        aoa[38][4] = "Forçar Estado (0=Normal, 1=FO, 2=FNO)"; // E39
-        aoa[38][9] = "Ordem de Avaliação (0=Aleatório, 1-12=Passo Fixo)"; // J39
-
-        for (let i = 0; i < defaultNEventos; i++) {
-            const rowIdx = 39 + i;
-            aoa[rowIdx][1] = `Evento ${i + 1}`; // Coluna B
-            aoa[rowIdx][2] = 0.5; // Coluna C
-            aoa[rowIdx][3] = 0.5; // Coluna D
-            aoa[rowIdx][4] = 0;   // Coluna E (Normal)
-            aoa[rowIdx][9] = 0;   // Coluna J (Aleatório)
+        // 5. Matriz de Não Ocorrência (Cabeçalho linha 40, Dados linhas 41 a 55, Colunas C a Q)
+        aoa[39][1] = "MATRIZ DE IMPACTO DE NÃO OCORRÊNCIA (Se linha NÃO ocorre, afeta coluna)"; // B40
+        for (let c = 0; c < defaultNEventos; c++) {
+            aoa[39][2 + c] = `E${c + 1}`; // Cabeçalhos C40 até Q40
+        }
+        for (let r = 0; r < defaultNEventos; r++) {
+            aoa[40 + r][1] = `Evento ${r + 1}`; // Coluna B (B41 até B55)
+            for (let c = 0; c < defaultNEventos; c++) {
+                aoa[40 + r][2 + c] = 1.0; // Fatores neutros
+            }
         }
 
         // 6. Converter o array 2D para planilha do SheetJS
         const ws = XLSX.utils.aoa_to_sheet(aoa);
+        ws['!merges'] = merges;
 
-        // 7. Configurar larguras de coluna básicas para melhorar a visualização no Excel
+        // 7. Configurar larguras de coluna uniformes para todas as 15 colunas das matrizes (C..Q)
         const colWidths = [
-            { wch: 10 }, // A
-            { wch: 30 }, // B
-            { wch: 15 }, // C
-            { wch: 15 }, // D
-            { wch: 15 }, // E
-            { wch: 10 }, // F
-            { wch: 10 }, // G
-            { wch: 10 }, // H
-            { wch: 10 }, // I
-            { wch: 15 }, // J
+            { wch: 6 },  // A
+            { wch: 30 }, // B (Rótulos / Título do Evento)
+            { wch: 12 }, // C (E1 / Prob. Inicial)
+            { wch: 12 }, // D (E2 / Backup)
+            { wch: 12 }, // E (E3 / Forçar Estado)
+            { wch: 11 }, // F (E4 / Início Descrição)
+            { wch: 11 }, // G (E5 / Descrição)
+            { wch: 11 }, // H (E6 / Descrição)
+            { wch: 11 }, // I (E7 / Fim Descrição)
+            { wch: 14 }, // J (E8 / Ordem)
+            { wch: 11 }, // K (E9)
+            { wch: 11 }, // L (E10)
+            { wch: 11 }, // M (E11)
+            { wch: 11 }, // N (E12)
+            { wch: 11 }, // O (E13)
+            { wch: 11 }, // P (E14)
+            { wch: 11 }  // Q (E15)
         ];
         ws['!cols'] = colWidths;
 
@@ -1995,6 +2250,13 @@ async function fetchProfileAndSetupUI(user) {
         } else {
             if (navAdmin) navAdmin.style.display = "none";
         }
+
+        // Carrega os projetos salvos do usuário (ProjectsIC) e exibe a tela inicial de projetos
+        await loadUserProjects();
+        updateActiveProjectBar();
+        if (!currentProject) {
+            switchToSection("section-projects");
+        }
     }
 }
 
@@ -2205,6 +2467,1632 @@ async function loadAdminUsersList() {
             }
         });
     });
+}
+
+// ==========================================================================
+// PLANO DE MOTRICIDADE X DEPENDÊNCIA (MATRIZ INDEPENDENTE AO VIVO -5 A +5)
+// ==========================================================================
+
+function initMotricidadeState(count = 5) {
+    motNVariaveis = count;
+    const inputMotN = document.getElementById("mot-n-variaveis");
+    if (inputMotN) inputMotN.value = motNVariaveis;
+
+    motVariables = [];
+    matrixMotricidade = [];
+    for (let i = 0; i < motNVariaveis; i++) {
+        motVariables.push({ id: i + 1, name: "", description: "" });
+        matrixMotricidade.push(new Array(motNVariaveis).fill(0));
+    }
+
+    motActiveCell = { r: null, c: null };
+    renderMotricidadeMatrix();
+    updateMotricidadeLive(true);
+    renderMotricidadePairCards(null, null);
+}
+
+function updateMotricidadeCount(newCount) {
+    const oldCount = motNVariaveis;
+    motNVariaveis = newCount;
+
+    if (newCount > oldCount) {
+        for (let i = oldCount; i < newCount; i++) {
+            motVariables.push({ id: i + 1, name: "", description: "" });
+        }
+    } else if (newCount < oldCount) {
+        motVariables = motVariables.slice(0, newCount);
+    }
+
+    const newMat = [];
+    for (let r = 0; r < newCount; r++) {
+        const row = [];
+        for (let c = 0; c < newCount; c++) {
+            if (r === c) {
+                row.push(0);
+            } else if (r < oldCount && c < oldCount) {
+                row.push(matrixMotricidade[r][c]);
+            } else {
+                row.push(0);
+            }
+        }
+        newMat.push(row);
+    }
+    matrixMotricidade = newMat;
+
+    if (motActiveCell.r !== null && (motActiveCell.r >= newCount || motActiveCell.c >= newCount)) {
+        motActiveCell = { r: null, c: null };
+    }
+
+    renderMotricidadeMatrix();
+    updateMotricidadeLive(false);
+    renderMotricidadePairCards(motActiveCell.r, motActiveCell.c);
+}
+
+function resetMotricidadeMatrix() {
+    for (let r = 0; r < motNVariaveis; r++) {
+        for (let c = 0; c < motNVariaveis; c++) {
+            matrixMotricidade[r][c] = 0;
+        }
+    }
+    renderMotricidadeMatrix();
+    updateMotricidadeLive(false);
+}
+
+function applyMotCellStyle(inputEl, val) {
+    inputEl.classList.remove("mot-pos", "mot-neg");
+    if (val > 0) inputEl.classList.add("mot-pos");
+    else if (val < 0) inputEl.classList.add("mot-neg");
+}
+
+function formatMotNumber(val) {
+    return Number.isInteger(val) ? val.toString() : Number(val.toFixed(2)).toString();
+}
+
+function renderMotricidadeMatrix() {
+    const table = document.getElementById("table-matrix-motricidade");
+    if (!table) return;
+    table.innerHTML = "";
+
+    // 1. Linha de cabeçalho das colunas
+    const headerRow = document.createElement("tr");
+    const cornerTh = document.createElement("th");
+    cornerTh.textContent = "Origem \\ Alvo";
+    cornerTh.style.fontSize = "0.72rem";
+    cornerTh.style.color = "var(--text-muted)";
+    cornerTh.style.textAlign = "left";
+    headerRow.appendChild(cornerTh);
+
+    for (let c = 0; c < motNVariaveis; c++) {
+        const th = document.createElement("th");
+        th.className = "col-header";
+        th.id = `mot-col-header-${c}`;
+        const varName = motVariables[c].name || `Variável ${c + 1}`;
+        th.title = `V${c + 1}: ${varName}`;
+        th.innerHTML = `<span class="event-badge">V${c + 1}</span>`;
+        headerRow.appendChild(th);
+    }
+
+    const sumColTh = document.createElement("th");
+    sumColTh.className = "mot-sum-header";
+    sumColTh.textContent = "Motr. Σ|x|";
+    sumColTh.title = "Soma absoluta dos impactos da linha (Motricidade)";
+    headerRow.appendChild(sumColTh);
+
+    table.appendChild(headerRow);
+
+    // 2. Linhas de dados editáveis ao vivo
+    for (let r = 0; r < motNVariaveis; r++) {
+        const tr = document.createElement("tr");
+
+        // Cabeçalho da linha (compacto: apenas V1, V2, ...)
+        const rowTh = document.createElement("th");
+        rowTh.className = "row-header";
+        rowTh.id = `mot-row-header-${r}`;
+        const rowVarName = motVariables[r].name || `Variável ${r + 1}`;
+        rowTh.title = `V${r + 1}: ${rowVarName}`;
+        rowTh.innerHTML = `<span class="event-badge">V${r + 1}</span>`;
+        tr.appendChild(rowTh);
+
+        // Células da matriz (-5 a +5)
+        for (let c = 0; c < motNVariaveis; c++) {
+            const td = document.createElement("td");
+            const input = document.createElement("input");
+
+            if (r === c) {
+                input.type = "text";
+                input.value = "—";
+                input.className = "matrix-cell-input mot-cell-input diagonal";
+                input.disabled = true;
+            } else {
+                input.type = "number";
+                input.min = "-5";
+                input.max = "5";
+                input.step = "1";
+                input.value = matrixMotricidade[r][c];
+                input.className = "matrix-cell-input mot-cell-input";
+                input.title = `Impacto de V${r + 1} sobre V${c + 1} (-5 a +5)`;
+                applyMotCellStyle(input, matrixMotricidade[r][c]);
+
+                input.addEventListener("focus", () => {
+                    input.select();
+                    motActiveCell = { r, c };
+                    renderMotricidadePairCards(r, c);
+                });
+
+                input.addEventListener("click", () => {
+                    motActiveCell = { r, c };
+                    renderMotricidadePairCards(r, c);
+                });
+
+                input.addEventListener("input", (e) => {
+                    const rawStr = e.target.value.trim();
+                    if (rawStr === "" || rawStr === "-" || rawStr === "+") {
+                        matrixMotricidade[r][c] = 0;
+                        applyMotCellStyle(input, 0);
+                        updateMotricidadeLive(false);
+                        renderMotricidadePairCards(r, c);
+                        return;
+                    }
+
+                    let val = parseFloat(rawStr);
+                    if (isNaN(val)) return;
+
+                    if (val > 5) {
+                        val = 5;
+                        e.target.value = "5";
+                    } else if (val < -5) {
+                        val = -5;
+                        e.target.value = "-5";
+                    }
+
+                    matrixMotricidade[r][c] = val;
+                    applyMotCellStyle(input, val);
+                    updateMotricidadeLive(false);
+                    renderMotricidadePairCards(r, c);
+                    markProjectDirty();
+                });
+
+                input.addEventListener("blur", (e) => {
+                    let val = parseFloat(e.target.value);
+                    if (isNaN(val)) val = 0;
+                    if (val > 5) val = 5;
+                    if (val < -5) val = -5;
+                    matrixMotricidade[r][c] = val;
+                    e.target.value = formatMotNumber(val);
+                    applyMotCellStyle(input, val);
+                    updateMotricidadeLive(false);
+                    renderMotricidadePairCards(motActiveCell.r, motActiveCell.c);
+                    markProjectDirty();
+                });
+            }
+
+            td.appendChild(input);
+            tr.appendChild(td);
+        }
+
+        // Célula de soma absoluta da linha (Motricidade)
+        const tdRowSum = document.createElement("td");
+        tdRowSum.className = "mot-sum-cell";
+        tdRowSum.id = `mot-row-sum-${r}`;
+        tdRowSum.textContent = "0";
+        tr.appendChild(tdRowSum);
+
+        table.appendChild(tr);
+    }
+
+    // 3. Linha de rodapé com a soma absoluta de cada coluna (Dependência)
+    const footerRow = document.createElement("tr");
+    const depLabelTh = document.createElement("th");
+    depLabelTh.className = "mot-sum-header";
+    depLabelTh.style.textAlign = "center";
+    depLabelTh.textContent = "Dep. Σ|x|";
+    depLabelTh.title = "Soma absoluta dos impactos da coluna (Dependência)";
+    footerRow.appendChild(depLabelTh);
+
+    for (let c = 0; c < motNVariaveis; c++) {
+        const tdColSum = document.createElement("td");
+        tdColSum.className = "mot-sum-cell";
+        tdColSum.id = `mot-col-sum-${c}`;
+        tdColSum.textContent = "0";
+        footerRow.appendChild(tdColSum);
+    }
+
+    const tdGrandTotal = document.createElement("td");
+    tdGrandTotal.className = "mot-total-cell";
+    tdGrandTotal.id = "mot-total-sum";
+    tdGrandTotal.title = "Soma total absoluta da matriz";
+    tdGrandTotal.textContent = "0";
+    footerRow.appendChild(tdGrandTotal);
+
+    table.appendChild(footerRow);
+}
+
+function getMotVariableDisplayInfo(idx) {
+    const motVar = motVariables[idx];
+    const cfgEvt = events[idx];
+    const title = (motVar && motVar.name && motVar.name.trim())
+        ? motVar.name.trim()
+        : (cfgEvt && cfgEvt.name && cfgEvt.name.trim())
+            ? cfgEvt.name.trim()
+            : `Evento ${idx + 1}`;
+    const description = (motVar && motVar.description && motVar.description.trim())
+        ? motVar.description.trim()
+        : (cfgEvt && cfgEvt.description && cfgEvt.description.trim())
+            ? cfgEvt.description.trim()
+            : "";
+    return {
+        label: `V${idx + 1}`,
+        title,
+        description
+    };
+}
+
+function renderMotricidadePairCards(r, c) {
+    // Limpa destaque anterior dos cabeçalhos da matriz
+    document.querySelectorAll("#table-matrix-motricidade th.mot-header-active").forEach(th => {
+        th.classList.remove("mot-header-active");
+    });
+
+    const originIdEl = document.getElementById("mot-card-origin-id");
+    const originTitleEl = document.getElementById("mot-card-origin-title");
+    const originDescEl = document.getElementById("mot-card-origin-desc");
+
+    const targetIdEl = document.getElementById("mot-card-target-id");
+    const targetTitleEl = document.getElementById("mot-card-target-title");
+    const targetDescEl = document.getElementById("mot-card-target-desc");
+    const impactBadgeEl = document.getElementById("mot-card-impact-badge");
+
+    if (!originIdEl || !targetIdEl) return;
+
+    if (r === null || c === null || r === undefined || c === undefined || r < 0 || c < 0 || r >= motNVariaveis || c >= motNVariaveis) {
+        originIdEl.textContent = "—";
+        originTitleEl.textContent = "Selecione uma célula na matriz";
+        originDescEl.textContent = "Clique ou navegue até uma célula da matriz acima para visualizar o título e a descrição do evento de origem (linha).";
+
+        targetIdEl.textContent = "—";
+        targetTitleEl.textContent = "Selecione uma célula na matriz";
+        targetDescEl.textContent = "Clique ou navegue até uma célula da matriz acima para visualizar o título e a descrição do evento alvo (coluna).";
+
+        if (impactBadgeEl) impactBadgeEl.style.display = "none";
+        return;
+    }
+
+    // Destaca linha e coluna ativas na matriz
+    const rowTh = document.getElementById(`mot-row-header-${r}`);
+    const colTh = document.getElementById(`mot-col-header-${c}`);
+    if (rowTh) rowTh.classList.add("mot-header-active");
+    if (colTh) colTh.classList.add("mot-header-active");
+
+    const originInfo = getMotVariableDisplayInfo(r);
+    const targetInfo = getMotVariableDisplayInfo(c);
+
+    originIdEl.textContent = originInfo.label;
+    originTitleEl.textContent = originInfo.title;
+    originDescEl.textContent = originInfo.description || "Nenhuma descrição cadastrada para este evento.";
+
+    targetIdEl.textContent = targetInfo.label;
+    targetTitleEl.textContent = targetInfo.title;
+    targetDescEl.textContent = targetInfo.description || "Nenhuma descrição cadastrada para este evento.";
+
+    if (impactBadgeEl) {
+        const val = matrixMotricidade[r][c] || 0;
+        const sign = val > 0 ? "+" : "";
+        impactBadgeEl.style.display = "inline-block";
+        impactBadgeEl.textContent = `${originInfo.label} ➔ ${targetInfo.label}: ${sign}${formatMotNumber(val)}`;
+        impactBadgeEl.classList.remove("mot-pos", "mot-neg");
+        if (val > 0) impactBadgeEl.classList.add("mot-pos");
+        else if (val < 0) impactBadgeEl.classList.add("mot-neg");
+    }
+}
+
+function calculateMotricidadeDependencia() {
+    const motricidadeRaw = new Array(motNVariaveis).fill(0);
+    const dependenciaRaw = new Array(motNVariaveis).fill(0);
+
+    for (let r = 0; r < motNVariaveis; r++) {
+        for (let c = 0; c < motNVariaveis; c++) {
+            if (r === c) continue; // Ignora a diagonal principal
+            const val = Math.abs(matrixMotricidade[r][c] || 0);
+            motricidadeRaw[r] += val;
+            dependenciaRaw[c] += val;
+        }
+    }
+
+    const totalMotricidade = motricidadeRaw.reduce((a, b) => a + b, 0);
+    const totalDependencia = dependenciaRaw.reduce((a, b) => a + b, 0);
+
+    const avgRawMot = motNVariaveis > 0 ? totalMotricidade / motNVariaveis : 0;
+    const avgRawDep = motNVariaveis > 0 ? totalDependencia / motNVariaveis : 0;
+
+    const results = motVariables.map((v, idx) => {
+        const mRaw = motricidadeRaw[idx];
+        const dRaw = dependenciaRaw[idx];
+
+        let quadrant = "";
+        let quadColor = "";
+        let quadBg = "";
+
+        if (totalMotricidade === 0 && totalDependencia === 0) {
+            quadrant = "Neutro (Sem Impactos)";
+            quadColor = "#94A3B8";
+            quadBg = "rgba(148, 163, 184, 0.12)";
+        } else if (mRaw >= avgRawMot && dRaw < avgRawDep) {
+            quadrant = "Eventos Explicativos";
+            quadColor = "#EF4444";
+            quadBg = "rgba(239, 68, 68, 0.15)";
+        } else if (mRaw >= avgRawMot && dRaw >= avgRawDep) {
+            quadrant = "Eventos de Ligação";
+            quadColor = "#F59E0B";
+            quadBg = "rgba(245, 158, 11, 0.15)";
+        } else if (mRaw < avgRawMot && dRaw >= avgRawDep) {
+            quadrant = "Eventos de Resultado";
+            quadColor = "#06B6D4";
+            quadBg = "rgba(6, 182, 212, 0.15)";
+        } else {
+            quadrant = "Eventos Autônomos";
+            quadColor = "#94A3B8";
+            quadBg = "rgba(148, 163, 184, 0.15)";
+        }
+
+        return {
+            id: v.id,
+            label: `V${v.id}`,
+            name: getMotVariableDisplayInfo(idx).title,
+            motricidadeRaw: mRaw,
+            dependenciaRaw: dRaw,
+            quadrant,
+            quadColor,
+            quadBg
+        };
+    });
+
+    lastMotricidadeData = results;
+    return {
+        items: results,
+        avgRawMot,
+        avgRawDep,
+        totalMotricidade
+    };
+}
+
+function updateMotricidadeLive(forceRecreateChart = false) {
+    const data = calculateMotricidadeDependencia();
+
+    // 1. Atualizar somas ao vivo na própria matriz
+    data.items.forEach((item, idx) => {
+        const rowSumEl = document.getElementById(`mot-row-sum-${idx}`);
+        const colSumEl = document.getElementById(`mot-col-sum-${idx}`);
+        if (rowSumEl) rowSumEl.textContent = formatMotNumber(item.motricidadeRaw);
+        if (colSumEl) colSumEl.textContent = formatMotNumber(item.dependenciaRaw);
+    });
+    const totalEl = document.getElementById("mot-total-sum");
+    if (totalEl) totalEl.textContent = formatMotNumber(data.totalMotricidade);
+
+    // 2. Atualizar badge de média
+    const avgBadge = document.getElementById("motricidade-avg-badge");
+    if (avgBadge) {
+        avgBadge.textContent = `Média de Corte: ${data.avgRawMot.toFixed(2)}`;
+    }
+
+    // 3. Atualizar tabela de classificação estrutural (com edição de nome da variável)
+    const tbody = document.getElementById("tbody-motricidade");
+    if (tbody) {
+        tbody.innerHTML = "";
+        const sortedItems = [...data.items].sort((a, b) => b.motricidadeRaw - a.motricidadeRaw);
+
+        sortedItems.forEach(item => {
+            const varIdx = item.id - 1;
+            const tr = document.createElement("tr");
+
+            const tdId = document.createElement("td");
+            tdId.innerHTML = `<span class="event-badge">${item.label}</span>`;
+            tr.appendChild(tdId);
+
+            const tdName = document.createElement("td");
+            const nameInput = document.createElement("input");
+            nameInput.type = "text";
+            nameInput.className = "table-input";
+            nameInput.value = motVariables[varIdx].name || "";
+            nameInput.placeholder = (events[varIdx] && events[varIdx].name) ? events[varIdx].name : `Nome de ${item.label}`;
+            nameInput.addEventListener("input", (e) => {
+                motVariables[varIdx].name = e.target.value;
+                const info = getMotVariableDisplayInfo(varIdx);
+                const rowTh = document.getElementById(`mot-row-header-${varIdx}`);
+                const colTh = document.getElementById(`mot-col-header-${varIdx}`);
+                if (rowTh) rowTh.title = `${item.label}: ${info.title}`;
+                if (colTh) colTh.title = `${item.label}: ${info.title}`;
+                renderMotricidadeChart(false);
+                if (motActiveCell.r === varIdx || motActiveCell.c === varIdx) {
+                    renderMotricidadePairCards(motActiveCell.r, motActiveCell.c);
+                }
+                markProjectDirty();
+            });
+            tdName.appendChild(nameInput);
+            tr.appendChild(tdName);
+
+            const tdDesc = document.createElement("td");
+            const descInput = document.createElement("input");
+            descInput.type = "text";
+            descInput.className = "table-input";
+            descInput.value = motVariables[varIdx].description || "";
+            descInput.placeholder = (events[varIdx] && events[varIdx].description) ? events[varIdx].description : `Descrição de ${item.label}`;
+            descInput.addEventListener("input", (e) => {
+                motVariables[varIdx].description = e.target.value;
+                if (motActiveCell.r === varIdx || motActiveCell.c === varIdx) {
+                    renderMotricidadePairCards(motActiveCell.r, motActiveCell.c);
+                }
+                markProjectDirty();
+            });
+            tdDesc.appendChild(descInput);
+            tr.appendChild(tdDesc);
+
+            const tdMot = document.createElement("td");
+            tdMot.style.textAlign = "right";
+            tdMot.style.fontFamily = "monospace";
+            tdMot.style.fontSize = "0.95rem";
+            tdMot.innerHTML = `<strong>${formatMotNumber(item.motricidadeRaw)}</strong>`;
+            tr.appendChild(tdMot);
+
+            const tdDep = document.createElement("td");
+            tdDep.style.textAlign = "right";
+            tdDep.style.fontFamily = "monospace";
+            tdDep.style.fontSize = "0.95rem";
+            tdDep.innerHTML = `<strong>${formatMotNumber(item.dependenciaRaw)}</strong>`;
+            tr.appendChild(tdDep);
+
+            const tdQuad = document.createElement("td");
+            tdQuad.style.textAlign = "center";
+            tdQuad.innerHTML = `
+                <span style="background: ${item.quadBg}; color: ${item.quadColor}; border: 1px solid ${item.quadColor}44; padding: 0.25rem 0.6rem; border-radius: 4px; font-size: 0.75rem; font-weight: 600; display: inline-block; white-space: nowrap;">
+                    ${item.quadrant}
+                </span>
+            `;
+            tr.appendChild(tdQuad);
+
+            tbody.appendChild(tr);
+        });
+    }
+
+    // 4. Atualizar gráfico cartesiano ao vivo
+    renderMotricidadeChart(forceRecreateChart, data);
+}
+
+function renderMotricidadeChart(forceRecreate = false, precomputedData = null) {
+    const canvas = document.getElementById("chart-motricidade");
+    if (!canvas) return;
+
+    const data = precomputedData || calculateMotricidadeDependencia();
+
+    // Calcular limites simétricos em torno da média para manter o cruzamento dos eixos sempre no centro exato
+    const depValues = data.items.map(i => i.dependenciaRaw);
+    const motValues = data.items.map(i => i.motricidadeRaw);
+
+    const avgDep = data.avgRawDep;
+    const avgMot = data.avgRawMot;
+
+    const maxDistX = Math.max(...depValues.map(v => Math.abs(v - avgDep)));
+    const halfSpanX = maxDistX > 0 ? Number((maxDistX * 1.2).toFixed(2)) : (avgDep > 0 ? Number((avgDep * 0.5).toFixed(2)) : 5);
+    const xMin = avgDep - halfSpanX;
+    const xMax = avgDep + halfSpanX;
+
+    const maxDistY = Math.max(...motValues.map(v => Math.abs(v - avgMot)));
+    const halfSpanY = maxDistY > 0 ? Number((maxDistY * 1.2).toFixed(2)) : (avgMot > 0 ? Number((avgMot * 0.5).toFixed(2)) : 5);
+    const yMin = avgMot - halfSpanY;
+    const yMax = avgMot + halfSpanY;
+
+    const scatterPoints = data.items.map(item => ({
+        x: item.dependenciaRaw,
+        y: item.motricidadeRaw,
+        label: item.label,
+        name: item.name,
+        quadrant: item.quadrant,
+        color: item.quadColor,
+        mRaw: item.motricidadeRaw,
+        dRaw: item.dependenciaRaw
+    }));
+
+    // Atualiza estado compartilhado lido pelo plugin customizado
+    motChartState.avgDep = data.avgRawDep;
+    motChartState.avgMot = data.avgRawMot;
+    motChartState.scatterPoints = scatterPoints;
+
+    // Se o gráfico já existir e não for troca de tema, faz update suave em tempo real!
+    if (chartMotricidade && !forceRecreate) {
+        chartMotricidade.data.datasets[0].data = scatterPoints;
+        chartMotricidade.data.datasets[0].backgroundColor = scatterPoints.map(p => p.color);
+        chartMotricidade.options.scales.x.min = xMin;
+        chartMotricidade.options.scales.x.max = xMax;
+        chartMotricidade.options.scales.y.min = yMin;
+        chartMotricidade.options.scales.y.max = yMax;
+        chartMotricidade.update();
+        return;
+    }
+
+    const ctx = canvas.getContext("2d");
+    if (chartMotricidade) {
+        chartMotricidade.destroy();
+    }
+
+    const isLight = document.body.classList.contains("light-theme");
+    const textColor = isLight ? "#0F172A" : "#F1F5F9";
+    const secTextColor = isLight ? "#475569" : "#94A3B8";
+    const gridColor = isLight ? "rgba(15, 23, 42, 0.08)" : "rgba(255, 255, 255, 0.06)";
+    const quadLineColor = isLight ? "rgba(92, 103, 222, 0.6)" : "rgba(129, 140, 248, 0.55)";
+
+    const quadrantPlugin = {
+        id: 'quadrantPlugin',
+        beforeDatasetsDraw(chart) {
+            const { ctx, chartArea: { top, bottom, left, right }, scales: { x, y } } = chart;
+            const avgX = x.getPixelForValue(motChartState.avgDep);
+            const avgY = y.getPixelForValue(motChartState.avgMot);
+
+            ctx.save();
+
+            // Sombreamento sutil dos quadrantes
+            ctx.fillStyle = isLight ? "rgba(239, 68, 68, 0.03)" : "rgba(239, 68, 68, 0.04)";
+            ctx.fillRect(left, top, Math.max(0, avgX - left), Math.max(0, avgY - top));
+
+            ctx.fillStyle = isLight ? "rgba(245, 158, 11, 0.03)" : "rgba(245, 158, 11, 0.04)";
+            ctx.fillRect(avgX, top, Math.max(0, right - avgX), Math.max(0, avgY - top));
+
+            ctx.fillStyle = isLight ? "rgba(6, 182, 212, 0.03)" : "rgba(6, 182, 212, 0.04)";
+            ctx.fillRect(avgX, avgY, Math.max(0, right - avgX), Math.max(0, bottom - avgY));
+
+            // Linhas tracejadas de média
+            ctx.beginPath();
+            ctx.setLineDash([6, 6]);
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = quadLineColor;
+
+            if (avgX >= left && avgX <= right) {
+                ctx.moveTo(avgX, top);
+                ctx.lineTo(avgX, bottom);
+            }
+            if (avgY >= top && avgY <= bottom) {
+                ctx.moveTo(left, avgY);
+                ctx.lineTo(right, avgY);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Rótulos discretos nos 4 cantos do gráfico
+            ctx.font = "600 10px 'Plus Jakarta Sans', sans-serif";
+            ctx.fillStyle = isLight ? "rgba(239, 68, 68, 0.65)" : "rgba(239, 68, 68, 0.75)";
+            ctx.textAlign = "left";
+            ctx.fillText("EVENTOS EXPLICATIVOS", left + 8, top + 16);
+
+            ctx.fillStyle = isLight ? "rgba(245, 158, 11, 0.75)" : "rgba(245, 158, 11, 0.85)";
+            ctx.textAlign = "right";
+            ctx.fillText("EVENTOS DE LIGAÇÃO", right - 8, top + 16);
+
+            ctx.fillStyle = isLight ? "rgba(100, 116, 139, 0.7)" : "rgba(148, 163, 184, 0.7)";
+            ctx.textAlign = "left";
+            ctx.fillText("EVENTOS AUTÔNOMOS", left + 8, bottom - 8);
+
+            ctx.fillStyle = isLight ? "rgba(6, 182, 212, 0.75)" : "rgba(6, 182, 212, 0.85)";
+            ctx.textAlign = "right";
+            ctx.fillText("EVENTOS DE RESULTADO", right - 8, bottom - 8);
+
+            ctx.restore();
+        },
+        afterDatasetsDraw(chart) {
+            const { ctx } = chart;
+            const meta = chart.getDatasetMeta(0);
+            ctx.save();
+            ctx.font = "700 11px 'Inter', sans-serif";
+            ctx.fillStyle = textColor;
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+
+            meta.data.forEach((element, index) => {
+                const pt = motChartState.scatterPoints[index];
+                if (!pt) return;
+                const { x, y } = element.tooltipPosition();
+                ctx.fillText(pt.label, x + 9, y - 2);
+            });
+            ctx.restore();
+        }
+    };
+
+    chartMotricidade = new Chart(ctx, {
+        type: 'scatter',
+        data: {
+            datasets: [{
+                label: 'Variáveis',
+                data: scatterPoints,
+                backgroundColor: scatterPoints.map(p => p.color),
+                borderColor: isLight ? '#FFFFFF' : '#0F172A',
+                borderWidth: 2,
+                pointRadius: 7,
+                pointHoverRadius: 9
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: {
+                duration: 280
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            const pt = context.raw;
+                            return [
+                                `${pt.label}: ${pt.name}`,
+                                `Motricidade (Σ|Linha|): ${formatMotNumber(pt.mRaw)}`,
+                                `Dependência (Σ|Coluna|): ${formatMotNumber(pt.dRaw)}`,
+                                `Setor: ${pt.quadrant}`
+                            ];
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    min: xMin,
+                    max: xMax,
+                    title: {
+                        display: true,
+                        text: 'Dependência (Σ|Coluna|) ➔',
+                        color: textColor,
+                        font: { family: 'Plus Jakarta Sans', size: 12, weight: '600' }
+                    },
+                    ticks: {
+                        color: secTextColor,
+                        callback: function(val) {
+                            return val < -0.001 ? '' : Number(val.toFixed(1));
+                        }
+                    },
+                    grid: { color: gridColor }
+                },
+                y: {
+                    min: yMin,
+                    max: yMax,
+                    title: {
+                        display: true,
+                        text: 'Motricidade (Σ|Linha|) ➔',
+                        color: textColor,
+                        font: { family: 'Plus Jakarta Sans', size: 12, weight: '600' }
+                    },
+                    ticks: {
+                        color: secTextColor,
+                        callback: function(val) {
+                            return val < -0.001 ? '' : Number(val.toFixed(1));
+                        }
+                    },
+                    grid: { color: gridColor }
+                }
+            }
+        },
+        plugins: [quadrantPlugin]
+    });
+}
+
+function importXlsxMotricidade(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            if (typeof XLSX === "undefined") {
+                throw new Error("Biblioteca SheetJS (XLSX) não foi carregada.");
+            }
+
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: "array" });
+
+            if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+                throw new Error("O arquivo Excel não possui nenhuma planilha.");
+            }
+
+            // Prioriza a aba "Matriz MxD"; caso não exista, usa a primeira aba da planilha
+            const matrixSheetName = workbook.SheetNames.includes("Matriz MxD")
+                ? "Matriz MxD"
+                : workbook.SheetNames[0];
+            const matrixSheet = workbook.Sheets[matrixSheetName];
+            const rows = XLSX.utils.sheet_to_json(matrixSheet, { header: 1, defval: "" });
+
+            // Encontra a primeira linha não vazia (cabeçalho das colunas)
+            const startIdx = rows.findIndex(r => Array.isArray(r) && r.some(cell => String(cell).trim() !== ""));
+            if (startIdx === -1) {
+                throw new Error("A planilha está vazia.");
+            }
+
+            const headerRow = rows[startIdx].map(c => String(c).trim());
+            if (headerRow.length < 3) {
+                throw new Error("Formato de planilha inválido. Esperado uma matriz com cabeçalho de colunas.");
+            }
+
+            // Detecta quantidade de variáveis (ignorando 1ª coluna de rótulo e eventual coluna final de Motricidade/Soma)
+            let colHeaders = headerRow.slice(1);
+            while (colHeaders.length > 0 && colHeaders[colHeaders.length - 1] === "") {
+                colHeaders.pop();
+            }
+            if (colHeaders.length > 0) {
+                const lastH = colHeaders[colHeaders.length - 1].toLowerCase();
+                if (lastH.includes("motricidade") || lastH.includes("soma") || lastH.includes("total")) {
+                    colHeaders.pop();
+                }
+            }
+
+            const detectedN = colHeaders.length;
+            if (detectedN < 2 || detectedN > 20) {
+                throw new Error(`Número de variáveis detectado inválido (${detectedN}). O limite suportado é de 2 a 20 variáveis.`);
+            }
+
+            const newVariables = [];
+            const newMatrix = [];
+
+            for (let i = startIdx + 1; i < rows.length && newMatrix.length < detectedN; i++) {
+                const rowCells = rows[i];
+                if (!Array.isArray(rowCells) || rowCells.every(c => String(c).trim() === "")) break;
+
+                const firstCellStr = String(rowCells[0] || "").trim();
+                const firstCellLower = firstCellStr.toLowerCase();
+                if (firstCellLower.startsWith("dependencia") || firstCellLower.startsWith("dependência")) {
+                    break;
+                }
+
+                const r = newMatrix.length;
+                let rawName = firstCellStr.replace(/^[VE]\d+\s*[-–:]\s*/i, "").trim();
+                if (/^(Vari[aá]vel|Evento)\s+\d+$/i.test(rawName)) {
+                    rawName = "";
+                }
+                newVariables.push({ id: r + 1, name: rawName, description: "" });
+
+                const matRow = [];
+                for (let c = 0; c < detectedN; c++) {
+                    if (r === c) {
+                        matRow.push(0);
+                    } else {
+                        const rawVal = rowCells[c + 1];
+                        let val = typeof rawVal === "number"
+                            ? rawVal
+                            : parseFloat(String(rawVal || "").trim().replace(",", "."));
+                        if (isNaN(val)) val = 0;
+                        if (val > 5) val = 5;
+                        if (val < -5) val = -5;
+                        matRow.push(val);
+                    }
+                }
+                newMatrix.push(matRow);
+            }
+
+            if (newMatrix.length !== detectedN) {
+                throw new Error(`A matriz no arquivo XLSX está incompleta: esperadas ${detectedN} linhas, encontradas ${newMatrix.length}.`);
+            }
+
+            // Se existir a aba "Classificação", restaura também os nomes completos e descrições das variáveis
+            const classSheetName = workbook.SheetNames.find(n =>
+                n.toLowerCase() === "classificação" || n.toLowerCase() === "classificacao"
+            );
+            if (classSheetName) {
+                const classRows = XLSX.utils.sheet_to_json(workbook.Sheets[classSheetName], { header: 1, defval: "" });
+                if (classRows.length > 1) {
+                    const hdr = classRows[0].map(h => String(h).trim().toLowerCase());
+                    const idCol = hdr.findIndex(h => h === "id");
+                    const nameCol = hdr.findIndex(h => h.includes("vari") || h.includes("evento") || h.includes("título") || h.includes("titulo"));
+                    const descCol = hdr.findIndex(h => h.includes("descri"));
+
+                    for (let i = 1; i < classRows.length; i++) {
+                        const rCells = classRows[i];
+                        if (!Array.isArray(rCells) || rCells.every(c => String(c).trim() === "")) continue;
+
+                        let targetIdx = i - 1;
+                        if (idCol !== -1) {
+                            const match = String(rCells[idCol] || "").match(/\d+/);
+                            if (match) targetIdx = parseInt(match[0], 10) - 1;
+                        }
+
+                        if (targetIdx >= 0 && targetIdx < detectedN) {
+                            if (nameCol !== -1) {
+                                const nm = String(rCells[nameCol] || "").trim();
+                                if (nm && !/^(Vari[aá]vel|Evento)\s+\d+$/i.test(nm)) {
+                                    newVariables[targetIdx].name = nm;
+                                }
+                            }
+                            if (descCol !== -1) {
+                                newVariables[targetIdx].description = String(rCells[descCol] || "").trim();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Atualiza o estado independente de Motricidade x Dependência
+            motNVariaveis = detectedN;
+            motVariables = newVariables;
+            matrixMotricidade = newMatrix;
+
+            const inputMotN = document.getElementById("mot-n-variaveis");
+            if (inputMotN) inputMotN.value = motNVariaveis;
+
+            motActiveCell = { r: null, c: null };
+            renderMotricidadeMatrix();
+            updateMotricidadeLive(false);
+            renderMotricidadePairCards(null, null);
+            markProjectDirty();
+
+            alert(`Planilha XLSX de Motricidade x Dependência importada com sucesso! (${motNVariaveis} variáveis carregadas)`);
+        } catch (err) {
+            alert(`Falha ao importar XLSX de Motricidade:\n${err.message}`);
+        }
+    };
+
+    reader.readAsArrayBuffer(file);
+    event.target.value = "";
+}
+
+function exportXlsxMotricidade() {
+    try {
+        if (typeof XLSX === "undefined") {
+            throw new Error("Biblioteca SheetJS (XLSX) não foi carregada.");
+        }
+
+        const data = calculateMotricidadeDependencia();
+
+        // Aba 1: Matriz MxD (-5 a +5) + somas absolutas
+        const matrixAoa = [];
+        matrixAoa.push(["Origem \\ Alvo", ...motVariables.map(v => `V${v.id}`), "Motricidade (Soma |x|)"]);
+
+        motVariables.forEach((v, r) => {
+            const info = getMotVariableDisplayInfo(r);
+            const rowVals = matrixMotricidade[r].map((val, c) => (r === c ? "-" : val));
+            matrixAoa.push([`V${v.id} - ${info.title}`, ...rowVals, data.items[r].motricidadeRaw]);
+        });
+        matrixAoa.push(["Dependência (Soma |x|)", ...data.items.map(i => i.dependenciaRaw), data.totalMotricidade]);
+
+        const wsMatrix = XLSX.utils.aoa_to_sheet(matrixAoa);
+        wsMatrix["!cols"] = [
+            { wch: 30 },
+            ...motVariables.map(() => ({ wch: 10 })),
+            { wch: 22 }
+        ];
+
+        // Aba 2: Classificação Estrutural (incluindo Descrições para restauração completa)
+        const classAoa = [
+            ["ID", "Variável", "Descrição", "Motricidade (Σ|Linha|)", "Dependência (Σ|Coluna|)", "Classificação (Quadrante)"]
+        ];
+        data.items.forEach((item, idx) => {
+            const info = getMotVariableDisplayInfo(idx);
+            classAoa.push([
+                item.label,
+                info.title,
+                info.description,
+                item.motricidadeRaw,
+                item.dependenciaRaw,
+                item.quadrant
+            ]);
+        });
+
+        const wsClass = XLSX.utils.aoa_to_sheet(classAoa);
+        wsClass["!cols"] = [
+            { wch: 8 },
+            { wch: 28 },
+            { wch: 48 },
+            { wch: 22 },
+            { wch: 22 },
+            { wch: 24 }
+        ];
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, wsMatrix, "Matriz MxD");
+        XLSX.utils.book_append_sheet(wb, wsClass, "Classificação");
+
+        XLSX.writeFile(wb, `motricidade_dependencia_${motNVariaveis}_variaveis.xlsx`);
+    } catch (err) {
+        alert(`Erro ao exportar XLSX de Motricidade:\n${err.message}`);
+    }
+}
+
+// ==========================================================================
+// GERENCIAMENTO DE PROJETOS NA NUVEM (SUPABASE - TABELA "ProjectsIC")
+// ==========================================================================
+
+function escapeHtml(str) {
+    return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function switchToSection(targetId) {
+    const navItems = document.querySelectorAll(".nav-item");
+    navItems.forEach(i => {
+        if (i.getAttribute("data-target") === targetId) {
+            i.classList.add("active");
+        } else {
+            i.classList.remove("active");
+        }
+    });
+
+    const sections = document.querySelectorAll(".content-section");
+    sections.forEach(sec => sec.classList.remove("active"));
+    const targetSec = document.getElementById(targetId);
+    if (targetSec) targetSec.classList.add("active");
+
+    // Na v2.0.2a o card de projeto ativo fica fixo na sidebar (sempre visível para evitar saltos de layout)
+    const activeBar = document.getElementById("active-project-bar");
+    if (activeBar) {
+        activeBar.style.display = "flex";
+    }
+
+    if (targetId === "section-motricidade") {
+        updateMotricidadeLive(true);
+        renderMotricidadePairCards(motActiveCell.r, motActiveCell.c);
+    } else if (targetId === "section-resultados") {
+        // Garante que gráficos restaurados da nuvem sejam renderizados corretamente ao exibir a aba
+        if (lastSimState.hasResults && !lastSimState.isOrtho && simResults.ranking.length > 0) {
+            renderCharts();
+        }
+    } else if (targetId === "section-projects" && currentUser) {
+        renderProjectsList();
+    }
+}
+
+function clearResultsUI() {
+    simResults = { raw: [], ranking: [], eventSimProbs: [] };
+    orthoRoundsData = [];
+    lastSimState = {
+        hasResults: false,
+        isOrtho: false,
+        nSimulacoesRun: 0,
+        processTime: 0,
+        orthoVarA: 0,
+        orthoVarB: 1
+    };
+
+    const statSims = document.getElementById("stat-simulations");
+    const statTime = document.getElementById("stat-time");
+    const statTop = document.getElementById("stat-top-scenario");
+    if (statSims) statSims.textContent = "0";
+    if (statTime) statTime.textContent = "0 ms";
+    if (statTop) statTop.textContent = "Nenhum";
+
+    if (chartProbabilities) {
+        chartProbabilities.destroy();
+        chartProbabilities = null;
+    }
+    if (chartScenarios) {
+        chartScenarios.destroy();
+        chartScenarios = null;
+    }
+
+    const tbodyRanking = document.getElementById("tbody-ranking");
+    if (tbodyRanking) tbodyRanking.innerHTML = "";
+
+    const tbodyRaw = document.getElementById("tbody-raw-logs");
+    if (tbodyRaw) tbodyRaw.innerHTML = "";
+
+    const logInfo = document.getElementById("log-pagination-info");
+    if (logInfo) logInfo.textContent = "Nenhuma simulação executada neste projeto";
+    const prevBtn = document.getElementById("btn-prev-log-page");
+    const nextBtn = document.getElementById("btn-next-log-page");
+    if (prevBtn) prevBtn.disabled = true;
+    if (nextBtn) nextBtn.disabled = true;
+
+    for (let r = 1; r <= 4; r++) {
+        const tbOrtho = document.getElementById(`tbody-ortho-r${r}`);
+        if (tbOrtho) tbOrtho.innerHTML = "";
+    }
+
+    toggleResultsView(false);
+}
+
+function resetSessionProjectState() {
+    userProjects = [];
+    currentProject = null;
+    isProjectDirty = false;
+    loadDefaultBlankState();
+    initMotricidadeState(5);
+    clearResultsUI();
+    updateActiveProjectBar();
+}
+
+function markProjectDirty() {
+    isProjectDirty = true;
+    updateActiveProjectBar();
+}
+
+function updateActiveProjectBar() {
+    const nameEl = document.getElementById("active-project-name");
+    const statusEl = document.getElementById("active-project-status");
+    const saveTextEl = document.getElementById("btn-save-project-text");
+
+    if (!nameEl || !statusEl) return;
+
+    if (currentProject) {
+        nameEl.textContent = currentProject.name;
+        if (saveTextEl) saveTextEl.textContent = "Salvar Projeto";
+
+        if (isProjectDirty) {
+            statusEl.className = "project-status-pill status-dirty";
+            statusEl.innerHTML = `<i class="fa-solid fa-circle-dot"></i> Alterações não salvas`;
+        } else {
+            const dt = currentProject.updated_at ? new Date(currentProject.updated_at) : null;
+            const timeStr = dt ? dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "";
+            statusEl.className = "project-status-pill status-saved";
+            statusEl.innerHTML = `<i class="fa-solid fa-cloud-check"></i> Salvo${timeStr ? " às " + timeStr : ""}`;
+        }
+    } else {
+        nameEl.textContent = "Rascunho sem projeto";
+        if (saveTextEl) saveTextEl.textContent = "Salvar como Projeto";
+        statusEl.className = "project-status-pill status-draft";
+        statusEl.innerHTML = `<i class="fa-solid fa-file-pen"></i> Não salvo na nuvem`;
+    }
+}
+
+function serializeProjectData() {
+    const checkOrtho = document.getElementById("check-orthogonal-mode");
+    const selectOrthoA = document.getElementById("select-ortho-a");
+    const selectOrthoB = document.getElementById("select-ortho-b");
+
+    let serializedResults = null;
+    if (lastSimState.hasResults) {
+        if (lastSimState.isOrtho && orthoRoundsData.length === 4) {
+            serializedResults = {
+                isOrtho: true,
+                nSimulacoesRun: lastSimState.nSimulacoesRun,
+                processTime: lastSimState.processTime,
+                orthoVarA: lastSimState.orthoVarA,
+                orthoVarB: lastSimState.orthoVarB,
+                orthoRounds: orthoRoundsData.map(r => ({
+                    label: r.label,
+                    stateA: r.stateA,
+                    stateB: r.stateB,
+                    ranking: (r.ranking || []).slice(0, 10)
+                }))
+            };
+        } else if (!lastSimState.isOrtho && simResults.ranking.length > 0) {
+            serializedResults = {
+                isOrtho: false,
+                nSimulacoesRun: lastSimState.nSimulacoesRun,
+                processTime: lastSimState.processTime,
+                eventSimProbs: [...simResults.eventSimProbs],
+                ranking: simResults.ranking.slice(0, 500)
+            };
+        }
+    }
+
+    return {
+        version: "2.0.3",
+        nEventos: nEventos,
+        nSimulacoes: nSimulacoes,
+        events: events.map((e, idx) => ({
+            id: e.id || idx + 1,
+            name: e.name || "",
+            description: e.description || "",
+            probInicial: typeof e.probInicial === "number" ? e.probInicial : 0.5,
+            forceState: e.forceState || 0,
+            order: e.order || 0
+        })),
+        matrixOcorrencia: matrixOcorrencia.map(row => [...row]),
+        matrixNaoOcorrencia: matrixNaoOcorrencia.map(row => [...row]),
+        orthogonal: {
+            enabled: checkOrtho ? checkOrtho.checked : false,
+            varA: selectOrthoA ? selectOrthoA.value : "0",
+            varB: selectOrthoB ? selectOrthoB.value : "1"
+        },
+        motricidade: {
+            nVariaveis: motNVariaveis,
+            variables: motVariables.map((v, idx) => ({
+                id: v.id || idx + 1,
+                name: v.name || "",
+                description: v.description || ""
+            })),
+            matrix: matrixMotricidade.map(row => [...row])
+        },
+        results: serializedResults
+    };
+}
+
+function applyProjectData(projectData) {
+    const d = projectData || {};
+
+    // 1. Restaurar configuração do Simulador de Impactos Cruzados
+    nEventos = (typeof d.nEventos === "number" && d.nEventos >= 2 && d.nEventos <= 15) ? d.nEventos : 5;
+    nSimulacoes = (typeof d.nSimulacoes === "number" && d.nSimulacoes >= 1) ? d.nSimulacoes : 10000;
+
+    const inputNEvt = document.getElementById("nEventos");
+    const inputNSim = document.getElementById("nSimulacoes");
+    if (inputNEvt) inputNEvt.value = nEventos;
+    if (inputNSim) inputNSim.value = nSimulacoes;
+
+    if (Array.isArray(d.events) && d.events.length === nEventos) {
+        events = d.events.map((e, idx) => ({
+            id: e.id || idx + 1,
+            name: e.name || "",
+            description: e.description || "",
+            probInicial: typeof e.probInicial === "number" ? e.probInicial : 0.5,
+            forceState: e.forceState || 0,
+            order: e.order || 0
+        }));
+    } else {
+        events = [];
+        for (let i = 0; i < nEventos; i++) {
+            events.push({ id: i + 1, name: "", description: "", probInicial: 0.5, forceState: 0, order: 0 });
+        }
+    }
+
+    if (Array.isArray(d.matrixOcorrencia) && d.matrixOcorrencia.length === nEventos) {
+        matrixOcorrencia = d.matrixOcorrencia.map((row, r) =>
+            Array.isArray(row) && row.length === nEventos ? row.map((v, c) => (r === c ? 1.0 : Number(v) || 0)) : new Array(nEventos).fill(1.0)
+        );
+    } else {
+        matrixOcorrencia = Array.from({ length: nEventos }, () => new Array(nEventos).fill(1.0));
+    }
+
+    if (Array.isArray(d.matrixNaoOcorrencia) && d.matrixNaoOcorrencia.length === nEventos) {
+        matrixNaoOcorrencia = d.matrixNaoOcorrencia.map((row, r) =>
+            Array.isArray(row) && row.length === nEventos ? row.map((v, c) => (r === c ? 1.0 : Number(v) || 0)) : new Array(nEventos).fill(1.0)
+        );
+    } else {
+        matrixNaoOcorrencia = Array.from({ length: nEventos }, () => new Array(nEventos).fill(1.0));
+    }
+
+    renderEventsTable();
+    renderMatrix("ocorrencia");
+    renderMatrix("nao-ocorrencia");
+
+    // Restaurar modo de Eixos Ortogonais
+    const checkOrtho = document.getElementById("check-orthogonal-mode");
+    const panelOrtho = document.getElementById("orthogonal-selectors-panel");
+    const selectOrthoA = document.getElementById("select-ortho-a");
+    const selectOrthoB = document.getElementById("select-ortho-b");
+    if (checkOrtho && panelOrtho) {
+        const isOrthoEnabled = !!(d.orthogonal && d.orthogonal.enabled);
+        checkOrtho.checked = isOrthoEnabled;
+        panelOrtho.style.display = isOrthoEnabled ? "flex" : "none";
+        populateOrthogonalSelectors();
+        if (d.orthogonal) {
+            if (selectOrthoA && d.orthogonal.varA !== undefined) selectOrthoA.value = d.orthogonal.varA;
+            if (selectOrthoB && d.orthogonal.varB !== undefined) selectOrthoB.value = d.orthogonal.varB;
+        }
+    }
+
+    // 2. Restaurar dados independentes de Motricidade x Dependência
+    const mot = d.motricidade || {};
+    motNVariaveis = (typeof mot.nVariaveis === "number" && mot.nVariaveis >= 2 && mot.nVariaveis <= 20) ? mot.nVariaveis : 5;
+    const inputMotN = document.getElementById("mot-n-variaveis");
+    if (inputMotN) inputMotN.value = motNVariaveis;
+
+    if (Array.isArray(mot.variables) && mot.variables.length === motNVariaveis) {
+        motVariables = mot.variables.map((v, idx) => ({
+            id: v.id || idx + 1,
+            name: v.name || "",
+            description: v.description || ""
+        }));
+    } else {
+        motVariables = Array.from({ length: motNVariaveis }, (_, idx) => ({ id: idx + 1, name: "", description: "" }));
+    }
+
+    if (Array.isArray(mot.matrix) && mot.matrix.length === motNVariaveis) {
+        matrixMotricidade = mot.matrix.map((row, r) =>
+            Array.isArray(row) && row.length === motNVariaveis ? row.map((v, c) => (r === c ? 0 : Math.max(-5, Math.min(5, Number(v) || 0)))) : new Array(motNVariaveis).fill(0)
+        );
+    } else {
+        matrixMotricidade = Array.from({ length: motNVariaveis }, () => new Array(motNVariaveis).fill(0));
+    }
+
+    motActiveCell = { r: null, c: null };
+    renderMotricidadeMatrix();
+    updateMotricidadeLive(false);
+    renderMotricidadePairCards(null, null);
+
+    // 3. Limpar completamente os resultados anteriores (DOM + gráficos) e restaurar os resultados salvos deste projeto (se existirem)
+    clearResultsUI();
+
+    const savedRes = d.results;
+    if (savedRes) {
+        if (savedRes.isOrtho && Array.isArray(savedRes.orthoRounds) && savedRes.orthoRounds.length === 4) {
+            orthoRoundsData = savedRes.orthoRounds.map(r => ({
+                label: r.label,
+                stateA: r.stateA,
+                stateB: r.stateB,
+                raw: [],
+                ranking: Array.isArray(r.ranking) ? r.ranking : []
+            }));
+            lastSimState = {
+                hasResults: true,
+                isOrtho: true,
+                nSimulacoesRun: savedRes.nSimulacoesRun || nSimulacoes,
+                processTime: savedRes.processTime || 0,
+                orthoVarA: savedRes.orthoVarA !== undefined ? savedRes.orthoVarA : 0,
+                orthoVarB: savedRes.orthoVarB !== undefined ? savedRes.orthoVarB : 1
+            };
+            if (selectOrthoA) selectOrthoA.value = String(lastSimState.orthoVarA);
+            if (selectOrthoB) selectOrthoB.value = String(lastSimState.orthoVarB);
+            renderOrthogonalTables();
+        } else if (!savedRes.isOrtho && Array.isArray(savedRes.ranking) && savedRes.ranking.length > 0) {
+            simResults = {
+                raw: [],
+                ranking: savedRes.ranking,
+                eventSimProbs: Array.isArray(savedRes.eventSimProbs) ? savedRes.eventSimProbs : new Array(nEventos).fill(0)
+            };
+            lastSimState = {
+                hasResults: true,
+                isOrtho: false,
+                nSimulacoesRun: savedRes.nSimulacoesRun || nSimulacoes,
+                processTime: savedRes.processTime || 0,
+                orthoVarA: 0,
+                orthoVarB: 1
+            };
+
+            const statSims = document.getElementById("stat-simulations");
+            const statTime = document.getElementById("stat-time");
+            const statTop = document.getElementById("stat-top-scenario");
+            if (statSims) statSims.textContent = lastSimState.nSimulacoesRun.toLocaleString();
+            if (statTime) statTime.textContent = `${lastSimState.processTime} ms`;
+
+            const topScen = simResults.ranking[0];
+            if (statTop) {
+                statTop.innerHTML = topScen
+                    ? `Cenário: <b>${topScen.binaryString}</b> <br>Frequência: <b>${topScen.percentage.toFixed(2)}%</b>`
+                    : "Nenhum";
+            }
+
+            toggleResultsView(false);
+            currentLogPage = 1;
+            renderRankingTable();
+            renderRawLogsTable();
+            renderCharts();
+        }
+    }
+}
+
+async function loadUserProjects() {
+    if (!supabaseClient || !currentUser) return;
+
+    const loadingEl = document.getElementById("projects-loading");
+    const emptyEl = document.getElementById("projects-empty");
+    const gridEl = document.getElementById("projects-grid");
+
+    if (loadingEl) loadingEl.style.display = "block";
+    if (emptyEl) emptyEl.style.display = "none";
+    if (gridEl) gridEl.innerHTML = "";
+
+    const { data, error } = await supabaseClient
+        .from(PROJECTS_TABLE)
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('updated_at', { ascending: false });
+
+    if (loadingEl) loadingEl.style.display = "none";
+
+    if (error) {
+        console.error("Erro ao carregar projetos:", error);
+        if (gridEl) {
+            gridEl.innerHTML = `
+                <div class="glass-card" style="grid-column: 1 / -1; border-left: 4px solid var(--accent-danger);">
+                    <h4 style="color: var(--accent-danger); margin-bottom: 0.4rem;"><i class="fa-solid fa-triangle-exclamation"></i> Não foi possível carregar os projetos</h4>
+                    <p style="font-size: 0.88rem; color: var(--text-secondary);">Verifique se a tabela <code>ProjectsIC</code> foi criada no Supabase com as permissões corretas. Detalhe: ${escapeHtml(error.message)}</p>
+                </div>
+            `;
+        }
+        return;
+    }
+
+    userProjects = data || [];
+    renderProjectsList();
+}
+
+function renderProjectsList() {
+    const emptyEl = document.getElementById("projects-empty");
+    const gridEl = document.getElementById("projects-grid");
+    if (!gridEl) return;
+
+    gridEl.innerHTML = "";
+
+    if (!userProjects || userProjects.length === 0) {
+        if (emptyEl) emptyEl.style.display = "block";
+        return;
+    }
+
+    if (emptyEl) emptyEl.style.display = "none";
+
+    userProjects.forEach(proj => {
+        const isActive = currentProject && currentProject.id === proj.id;
+        const pData = proj.data || {};
+        const nEvt = pData.nEventos || (Array.isArray(pData.events) ? pData.events.length : 5);
+        const nMot = pData.motricidade && pData.motricidade.nVariaveis ? pData.motricidade.nVariaveis : 5;
+        const updatedDate = proj.updated_at ? new Date(proj.updated_at).toLocaleString([], {
+            day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        }) : "-";
+
+        const card = document.createElement("div");
+        card.className = `project-card${isActive ? " is-active" : ""}`;
+        card.innerHTML = `
+            <div class="project-card-header">
+                <div class="project-card-title">${escapeHtml(proj.name)}</div>
+                ${isActive ? `<span class="project-status-pill status-saved" style="flex-shrink: 0;">Aberto</span>` : ""}
+            </div>
+            <div class="project-card-desc">${proj.description ? escapeHtml(proj.description) : `<span style="opacity: 0.55; font-style: italic;">Sem descrição</span>`}</div>
+            <div class="project-card-meta">
+                <span><i class="fa-solid fa-layer-group"></i> ${nEvt} eventos</span>
+                <span>•</span>
+                <span><i class="fa-solid fa-compass-drafting"></i> ${nMot} vars.</span>
+                <span>•</span>
+                <span><i class="fa-regular fa-clock"></i> ${updatedDate}</span>
+            </div>
+            <div class="project-card-actions">
+                <button class="btn btn-primary btn-small btn-open-project" data-id="${proj.id}" style="flex: 1;">
+                    <i class="fa-solid fa-folder-open"></i> Abrir
+                </button>
+                <button class="btn btn-secondary btn-small btn-rename-project" data-id="${proj.id}" title="Renomear / Editar Descrição">
+                    <i class="fa-solid fa-pen"></i>
+                </button>
+                <button class="btn btn-secondary btn-small btn-duplicate-project" data-id="${proj.id}" title="Duplicar Projeto">
+                    <i class="fa-solid fa-copy"></i>
+                </button>
+                <button class="btn btn-danger btn-small btn-delete-project" data-id="${proj.id}" title="Excluir Projeto">
+                    <i class="fa-solid fa-trash"></i>
+                </button>
+            </div>
+        `;
+        gridEl.appendChild(card);
+    });
+
+    gridEl.querySelectorAll(".btn-open-project").forEach(btn => {
+        btn.addEventListener("click", () => openProject(btn.getAttribute("data-id")));
+    });
+    gridEl.querySelectorAll(".btn-rename-project").forEach(btn => {
+        btn.addEventListener("click", () => openProjectModal("rename", btn.getAttribute("data-id")));
+    });
+    gridEl.querySelectorAll(".btn-duplicate-project").forEach(btn => {
+        btn.addEventListener("click", () => duplicateProject(btn.getAttribute("data-id")));
+    });
+    gridEl.querySelectorAll(".btn-delete-project").forEach(btn => {
+        btn.addEventListener("click", () => deleteProject(btn.getAttribute("data-id")));
+    });
+}
+
+function openProject(projectId) {
+    const proj = userProjects.find(p => p.id === projectId);
+    if (!proj) return;
+
+    if (isProjectDirty && (!currentProject || currentProject.id !== proj.id)) {
+        if (!confirm("Você possui alterações não salvas no espaço atual. Deseja abrir este projeto sem salvar as alterações pendentes?")) {
+            return;
+        }
+    }
+
+    currentProject = proj;
+    applyProjectData(proj.data);
+    isProjectDirty = false;
+    updateActiveProjectBar();
+    switchToSection("section-config");
+}
+
+function openProjectModal(mode = "create", targetId = null) {
+    if (mode === "create" && isProjectDirty && currentProject) {
+        if (!confirm("Você possui alterações não salvas no projeto atual. Deseja criar um novo projeto sem salvar antes?")) {
+            return;
+        }
+    }
+
+    projectModalMode = mode;
+    projectModalTargetId = targetId;
+
+    const overlay = document.getElementById("project-modal-overlay");
+    const titleEl = document.getElementById("project-modal-title");
+    const submitBtn = document.getElementById("btn-submit-project-modal");
+    const nameInput = document.getElementById("project-modal-name");
+    const descInput = document.getElementById("project-modal-desc");
+
+    if (!overlay || !nameInput || !descInput) return;
+
+    if (mode === "rename" && targetId) {
+        const proj = userProjects.find(p => p.id === targetId);
+        titleEl.textContent = "Editar Projeto";
+        submitBtn.textContent = "Salvar Alterações";
+        nameInput.value = proj ? proj.name : "";
+        descInput.value = proj ? (proj.description || "") : "";
+    } else if (mode === "save_draft") {
+        titleEl.textContent = "Salvar Rascunho como Projeto";
+        submitBtn.textContent = "Salvar Projeto";
+        nameInput.value = "";
+        descInput.value = "";
+    } else {
+        titleEl.textContent = "Criar Novo Projeto";
+        submitBtn.textContent = "Criar Projeto";
+        nameInput.value = "";
+        descInput.value = "";
+    }
+
+    overlay.style.display = "flex";
+    setTimeout(() => nameInput.focus(), 50);
+}
+
+function closeProjectModal() {
+    const overlay = document.getElementById("project-modal-overlay");
+    if (overlay) overlay.style.display = "none";
+}
+
+async function handleProjectModalSubmit(e) {
+    e.preventDefault();
+    if (!supabaseClient || !currentUser) return;
+
+    const nameInput = document.getElementById("project-modal-name");
+    const descInput = document.getElementById("project-modal-desc");
+    const submitBtn = document.getElementById("btn-submit-project-modal");
+
+    const name = nameInput.value.trim();
+    const description = descInput.value.trim();
+    if (!name) return;
+
+    submitBtn.disabled = true;
+    const originalText = submitBtn.textContent;
+    submitBtn.textContent = "Salvando...";
+
+    try {
+        if (projectModalMode === "rename" && projectModalTargetId) {
+            const nowIso = new Date().toISOString();
+            const { data, error } = await supabaseClient
+                .from(PROJECTS_TABLE)
+                .update({ name, description, updated_at: nowIso })
+                .eq('id', projectModalTargetId)
+                .eq('user_id', currentUser.id)
+                .select()
+                .single();
+
+            if (error) throw error;
+
+            const idx = userProjects.findIndex(p => p.id === projectModalTargetId);
+            if (idx !== -1) userProjects[idx] = data;
+            if (currentProject && currentProject.id === projectModalTargetId) {
+                currentProject = data;
+                updateActiveProjectBar();
+            }
+            renderProjectsList();
+            closeProjectModal();
+        } else {
+            // "create" (novo projeto limpo) ou "save_draft" (salva o estado atual)
+            if (projectModalMode === "create") {
+                loadDefaultBlankState();
+                initMotricidadeState(5);
+                clearResultsUI();
+            }
+            const payload = serializeProjectData();
+            const nowIso = new Date().toISOString();
+
+            const { data, error } = await supabaseClient
+                .from(PROJECTS_TABLE)
+                .insert([{
+                    user_id: currentUser.id,
+                    name: name,
+                    description: description,
+                    data: payload,
+                    updated_at: nowIso
+                }])
+                .select()
+                .single();
+
+            if (error) throw error;
+
+            currentProject = data;
+            isProjectDirty = false;
+            userProjects.unshift(data);
+            renderProjectsList();
+            updateActiveProjectBar();
+            closeProjectModal();
+            switchToSection("section-config");
+        }
+    } catch (err) {
+        alert(`Erro ao salvar projeto no Supabase:\n${err.message}`);
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+    }
+}
+
+async function handleSaveCurrentProject() {
+    if (!supabaseClient || !currentUser) return;
+
+    if (!currentProject) {
+        openProjectModal("save_draft");
+        return;
+    }
+
+    const btnSave = document.getElementById("btn-save-project");
+    const saveTextEl = document.getElementById("btn-save-project-text");
+    if (btnSave) btnSave.disabled = true;
+    if (saveTextEl) saveTextEl.textContent = "Salvando...";
+
+    try {
+        const payload = serializeProjectData();
+        const nowIso = new Date().toISOString();
+
+        const { data, error } = await supabaseClient
+            .from(PROJECTS_TABLE)
+            .update({
+                data: payload,
+                updated_at: nowIso
+            })
+            .eq('id', currentProject.id)
+            .eq('user_id', currentUser.id)
+            .select()
+            .single();
+
+        if (error) throw error;
+
+        currentProject = data;
+        isProjectDirty = false;
+
+        // Atualiza na lista local e move para o topo
+        userProjects = [data, ...userProjects.filter(p => p.id !== data.id)];
+        updateActiveProjectBar();
+    } catch (err) {
+        alert(`Erro ao salvar projeto:\n${err.message}`);
+    } finally {
+        if (btnSave) btnSave.disabled = false;
+        updateActiveProjectBar();
+    }
+}
+
+async function duplicateProject(projectId) {
+    if (!supabaseClient || !currentUser) return;
+    const orig = userProjects.find(p => p.id === projectId);
+    if (!orig) return;
+
+    try {
+        const nowIso = new Date().toISOString();
+        const { data, error } = await supabaseClient
+            .from(PROJECTS_TABLE)
+            .insert([{
+                user_id: currentUser.id,
+                name: `${orig.name} (Cópia)`,
+                description: orig.description || "",
+                data: orig.data || {},
+                updated_at: nowIso
+            }])
+            .select()
+            .single();
+
+        if (error) throw error;
+
+        userProjects.unshift(data);
+        renderProjectsList();
+    } catch (err) {
+        alert(`Erro ao duplicar projeto:\n${err.message}`);
+    }
+}
+
+async function deleteProject(projectId) {
+    if (!supabaseClient || !currentUser) return;
+    const proj = userProjects.find(p => p.id === projectId);
+    if (!proj) return;
+
+    if (!confirm(`Tem certeza que deseja excluir permanentemente o projeto "${proj.name}"? Esta ação não pode ser desfeita.`)) {
+        return;
+    }
+
+    try {
+        const { error } = await supabaseClient
+            .from(PROJECTS_TABLE)
+            .delete()
+            .eq('id', projectId)
+            .eq('user_id', currentUser.id);
+
+        if (error) throw error;
+
+        userProjects = userProjects.filter(p => p.id !== projectId);
+        if (currentProject && currentProject.id === projectId) {
+            currentProject = null;
+            isProjectDirty = false;
+            loadDefaultBlankState();
+            initMotricidadeState(5);
+            clearResultsUI();
+            updateActiveProjectBar();
+        }
+        renderProjectsList();
+    } catch (err) {
+        alert(`Erro ao excluir projeto:\n${err.message}`);
+    }
 }
 
 

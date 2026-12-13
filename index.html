@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Plataforma SCIC Web - Simulador de Cenários por Impactos Cruzados</title>
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=12">
     <!-- Font Awesome Icons for premium feel -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Chart.js for data visualization -->
@@ -18,30 +18,30 @@
 <body>
 
     <!-- Auth Overlay (Login/Cadastro/Aguardando Aprovação) -->
-    <div id="auth-overlay" style="display: flex; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #0f172a; z-index: 9999; justify-content: center; align-items: center; padding: 1.5rem;">
-        <div class="glass-card" style="width: 100%; max-width: 420px; padding: 2.5rem; display: flex; flex-direction: column; gap: 1.5rem; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4); border-color: rgba(255, 255, 255, 0.08); background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.1);">
+    <div id="auth-overlay" style="display: flex; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #111520; z-index: 9999; justify-content: center; align-items: center; padding: 1.5rem;">
+        <div class="glass-card" style="width: 100%; max-width: 420px; padding: 2.5rem; display: flex; flex-direction: column; gap: 1.5rem; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45); background: rgba(26, 32, 48, 0.9); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-radius: 12px; border: 1px solid rgba(148, 163, 184, 0.18);">
             <div style="text-align: center;">
-                <h2 style="font-family: var(--font-heading); font-size: 1.75rem; margin-bottom: 0.25rem; background: var(--gradient-primary); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-weight: 800;">SCIC Web <span style="font-size: 0.65rem; background: var(--accent-primary); color: white; padding: 0.1rem 0.4rem; border-radius: 4px; font-weight: bold; margin-left: 0.25rem; vertical-align: middle; -webkit-text-fill-color: white; display: inline-block;">PRO</span></h2>
+                <h2 style="font-family: var(--font-heading); font-size: 1.75rem; margin-bottom: 0.25rem; background: linear-gradient(135deg, #ffffff, #a5b4fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-weight: 800; display: inline-flex; align-items: center; gap: 0.45rem;"><i class="fa-solid fa-diagram-project" style="background: linear-gradient(135deg, #5C67DE, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-size: 1.55rem;"></i> SCIC Web <span style="font-size: 0.65rem; background: var(--accent-primary); color: white; padding: 0.12rem 0.45rem; border-radius: 6px; font-weight: bold; vertical-align: middle; -webkit-text-fill-color: white; display: inline-block;">PRO</span></h2>
                 <p style="color: #94a3b8; font-size: 0.85rem; margin: 0; line-height: 1.3;">Simulador de Cenários por Impactos Cruzados</p>
             </div>
 
             <!-- Login Form -->
             <form id="form-login" style="display: flex; flex-direction: column; gap: 1.25rem;">
-                <h3 style="font-family: var(--font-heading); font-size: 1.2rem; text-align: center; color: #f8fafc;">Acessar Plataforma</h3>
-                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem;">
-                    <label class="form-label" for="login-email" style="font-size: 0.85rem; font-weight: 500; color: #94a3b8 !important;">E-mail</label>
-                    <input type="email" id="login-email" class="form-input" placeholder="seu@email.com" required style="width: 100%; border-radius: 4px; padding: 0.6rem; background: rgba(255, 255, 255, 0.05) !important; border: 1px solid rgba(255, 255, 255, 0.15) !important; color: #ffffff !important;">
+                <h3 style="font-family: var(--font-heading); font-size: 1.2rem; text-align: center; color: #F1F5F9;">Acessar Plataforma</h3>
+                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0;">
+                    <label class="form-label" for="login-email" style="font-size: 0.85rem; font-weight: 500; text-transform: none; letter-spacing: 0; color: #94a3b8 !important;">E-mail</label>
+                    <input type="email" id="login-email" class="form-input" placeholder="seu@email.com" required style="width: 100%; border-radius: 8px; padding: 0.7rem; background: rgba(13, 18, 30, 0.6) !important; border: 1px solid rgba(148, 163, 184, 0.2) !important; color: #F1F5F9 !important;">
                 </div>
-                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem;">
+                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <label class="form-label" for="login-password" style="font-size: 0.85rem; font-weight: 500; color: #94a3b8 !important; margin: 0;">Senha</label>
+                        <label class="form-label" for="login-password" style="font-size: 0.85rem; font-weight: 500; text-transform: none; letter-spacing: 0; color: #94a3b8 !important; margin: 0;">Senha</label>
                         <a href="#" id="link-go-to-forgot" style="color: #818cf8; font-size: 0.8rem; text-decoration: none;">Esqueceu a senha?</a>
                     </div>
-                    <input type="password" id="login-password" class="form-input" placeholder="••••••••" required style="width: 100%; border-radius: 4px; padding: 0.6rem; background: rgba(255, 255, 255, 0.05) !important; border: 1px solid rgba(255, 255, 255, 0.15) !important; color: #ffffff !important;">
+                    <input type="password" id="login-password" class="form-input" placeholder="••••••••" required style="width: 100%; border-radius: 8px; padding: 0.7rem; background: rgba(13, 18, 30, 0.6) !important; border: 1px solid rgba(148, 163, 184, 0.2) !important; color: #F1F5F9 !important;">
                 </div>
-                <button type="submit" class="btn btn-primary w-100" style="padding: 0.75rem; font-weight: 600; border-radius: 4px; background: var(--gradient-primary); color: white; border: none; cursor: pointer; transition: 0.2s;">Entrar</button>
+                <button type="submit" class="btn btn-primary w-100" style="padding: 0.75rem; font-weight: 700; border-radius: 8px; background: var(--gradient-primary); color: white; border: none; cursor: pointer; transition: 0.2s;">Entrar</button>
                 <p style="text-align: center; font-size: 0.85rem; color: #94a3b8; margin: 0;">Não tem conta? <a href="#" id="link-go-to-register" style="color: #818cf8; font-weight: 600; text-decoration: none;">Cadastre-se</a></p>
-                <div style="text-align: center; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 1rem; margin-top: 0.5rem;">
+                <div style="text-align: center; border-top: 1px solid rgba(148, 163, 184, 0.12); padding-top: 1rem; margin-top: 0.25rem;">
                     <a href="scicweb_free.html" style="color: #10b981; font-weight: 600; text-decoration: none; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.4rem;">
                         <i class="fa-solid fa-play"></i> Acessar Versão de Teste Gratuita
                     </a>
@@ -50,53 +50,53 @@
 
             <!-- Forgot Password Form -->
             <form id="form-forgot" style="display: none; flex-direction: column; gap: 1.25rem;">
-                <h3 style="font-family: var(--font-heading); font-size: 1.2rem; text-align: center; color: #f8fafc;">Recuperar Senha</h3>
+                <h3 style="font-family: var(--font-heading); font-size: 1.2rem; text-align: center; color: #F1F5F9;">Recuperar Senha</h3>
                 <p style="color: #94a3b8; font-size: 0.85rem; text-align: center; margin: 0; line-height: 1.4;">
                     Digite seu e-mail cadastrado. Enviaremos as instruções de redefinição de senha para você.
                 </p>
-                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem;">
-                    <label class="form-label" for="forgot-email" style="font-size: 0.85rem; font-weight: 500; color: #94a3b8 !important;">E-mail</label>
-                    <input type="email" id="forgot-email" class="form-input" placeholder="seu@email.com" required style="width: 100%; border-radius: 4px; padding: 0.6rem; background: rgba(255, 255, 255, 0.05) !important; border: 1px solid rgba(255, 255, 255, 0.15) !important; color: #ffffff !important;">
+                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0;">
+                    <label class="form-label" for="forgot-email" style="font-size: 0.85rem; font-weight: 500; text-transform: none; letter-spacing: 0; color: #94a3b8 !important;">E-mail</label>
+                    <input type="email" id="forgot-email" class="form-input" placeholder="seu@email.com" required style="width: 100%; border-radius: 8px; padding: 0.7rem; background: rgba(13, 18, 30, 0.6) !important; border: 1px solid rgba(148, 163, 184, 0.2) !important; color: #F1F5F9 !important;">
                 </div>
-                <button type="submit" class="btn btn-primary w-100" style="padding: 0.75rem; font-weight: 600; border-radius: 4px; background: var(--gradient-primary); color: white; border: none; cursor: pointer; transition: 0.2s;">Enviar Link de Recuperação</button>
+                <button type="submit" class="btn btn-primary w-100" style="padding: 0.75rem; font-weight: 700; border-radius: 8px; background: var(--gradient-primary); color: white; border: none; cursor: pointer; transition: 0.2s;">Enviar Link de Recuperação</button>
                 <p style="text-align: center; font-size: 0.85rem; color: #94a3b8; margin: 0;">Lembrou a senha? <a href="#" id="link-forgot-to-login" style="color: #818cf8; font-weight: 600; text-decoration: none;">Voltar para Login</a></p>
             </form>
 
             <!-- Update Password Form (Triggered from Recovery Email link) -->
             <form id="form-update-password" style="display: none; flex-direction: column; gap: 1.25rem;">
-                <h3 style="font-family: var(--font-heading); font-size: 1.2rem; text-align: center; color: #f8fafc;">Digite sua Nova Senha</h3>
+                <h3 style="font-family: var(--font-heading); font-size: 1.2rem; text-align: center; color: #F1F5F9;">Digite sua Nova Senha</h3>
                 <p style="color: #94a3b8; font-size: 0.85rem; text-align: center; margin: 0; line-height: 1.4;">
                     Você abriu o link de recuperação de acesso. Digite abaixo a sua nova senha.
                 </p>
-                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem;">
-                    <label class="form-label" for="update-password-input" style="font-size: 0.85rem; font-weight: 500; color: #94a3b8 !important;">Nova Senha</label>
-                    <input type="password" id="update-password-input" class="form-input" placeholder="Mínimo 6 caracteres" minlength="6" required style="width: 100%; border-radius: 4px; padding: 0.6rem; background: rgba(255, 255, 255, 0.05) !important; border: 1px solid rgba(255, 255, 255, 0.15) !important; color: #ffffff !important;">
+                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0;">
+                    <label class="form-label" for="update-password-input" style="font-size: 0.85rem; font-weight: 500; text-transform: none; letter-spacing: 0; color: #94a3b8 !important;">Nova Senha</label>
+                    <input type="password" id="update-password-input" class="form-input" placeholder="Mínimo 6 caracteres" minlength="6" required style="width: 100%; border-radius: 8px; padding: 0.7rem; background: rgba(13, 18, 30, 0.6) !important; border: 1px solid rgba(148, 163, 184, 0.2) !important; color: #F1F5F9 !important;">
                 </div>
-                <button type="submit" class="btn btn-primary w-100" style="padding: 0.75rem; font-weight: 600; border-radius: 4px; background: var(--gradient-primary); color: white; border: none; cursor: pointer; transition: 0.2s;">Salvar Nova Senha</button>
+                <button type="submit" class="btn btn-primary w-100" style="padding: 0.75rem; font-weight: 700; border-radius: 8px; background: var(--gradient-primary); color: white; border: none; cursor: pointer; transition: 0.2s;">Salvar Nova Senha</button>
             </form>
 
             <!-- Register Form -->
             <form id="form-register" style="display: none; flex-direction: column; gap: 1.25rem;">
-                <h3 style="font-family: var(--font-heading); font-size: 1.2rem; text-align: center; color: #f8fafc;">Criar Conta</h3>
-                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem;">
-                    <label class="form-label" for="register-email" style="font-size: 0.85rem; font-weight: 500; color: #94a3b8 !important;">E-mail</label>
-                    <input type="email" id="register-email" class="form-input" placeholder="seu@email.com" required style="width: 100%; border-radius: 4px; padding: 0.6rem; background: rgba(255, 255, 255, 0.05) !important; border: 1px solid rgba(255, 255, 255, 0.15) !important; color: #ffffff !important;">
+                <h3 style="font-family: var(--font-heading); font-size: 1.2rem; text-align: center; color: #F1F5F9;">Criar Conta</h3>
+                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0;">
+                    <label class="form-label" for="register-email" style="font-size: 0.85rem; font-weight: 500; text-transform: none; letter-spacing: 0; color: #94a3b8 !important;">E-mail</label>
+                    <input type="email" id="register-email" class="form-input" placeholder="seu@email.com" required style="width: 100%; border-radius: 8px; padding: 0.7rem; background: rgba(13, 18, 30, 0.6) !important; border: 1px solid rgba(148, 163, 184, 0.2) !important; color: #F1F5F9 !important;">
                 </div>
-                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem;">
-                    <label class="form-label" for="register-password" style="font-size: 0.85rem; font-weight: 500; color: #94a3b8 !important;">Senha</label>
-                    <input type="password" id="register-password" class="form-input" placeholder="Mínimo 6 caracteres" minlength="6" required style="width: 100%; border-radius: 4px; padding: 0.6rem; background: rgba(255, 255, 255, 0.05) !important; border: 1px solid rgba(255, 255, 255, 0.15) !important; color: #ffffff !important;">
+                <div class="form-group" style="display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0;">
+                    <label class="form-label" for="register-password" style="font-size: 0.85rem; font-weight: 500; text-transform: none; letter-spacing: 0; color: #94a3b8 !important;">Senha</label>
+                    <input type="password" id="register-password" class="form-input" placeholder="Mínimo 6 caracteres" minlength="6" required style="width: 100%; border-radius: 8px; padding: 0.7rem; background: rgba(13, 18, 30, 0.6) !important; border: 1px solid rgba(148, 163, 184, 0.2) !important; color: #F1F5F9 !important;">
                 </div>
-                <button type="submit" class="btn btn-primary w-100" style="padding: 0.75rem; font-weight: 600; border-radius: 4px; background: var(--gradient-primary); color: white; border: none; cursor: pointer; transition: 0.2s;">Solicitar Cadastro</button>
+                <button type="submit" class="btn btn-primary w-100" style="padding: 0.75rem; font-weight: 700; border-radius: 8px; background: var(--gradient-primary); color: white; border: none; cursor: pointer; transition: 0.2s;">Solicitar Cadastro</button>
                 <p style="text-align: center; font-size: 0.85rem; color: #94a3b8; margin: 0;">Já tem conta? <a href="#" id="link-go-to-login" style="color: #818cf8; font-weight: 600; text-decoration: none;">Faça Login</a></p>
             </form>
 
             <!-- Pending Approval Screen -->
             <div id="auth-pending" style="display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 1.25rem; padding: 1rem 0;">
-                <i class="fa-solid fa-clock-rotate-left" style="font-size: 3rem; color: var(--accent-secondary); animation: pulse 2s infinite;"></i>
-                <h3 style="font-family: var(--font-heading); font-size: 1.25rem; color: #f8fafc;">Acesso Pendente</h3>
+                <i class="fa-solid fa-clock-rotate-left" style="font-size: 3rem; color: #818cf8; animation: pulse 2s infinite;"></i>
+                <h3 style="font-family: var(--font-heading); font-size: 1.25rem; color: #F1F5F9;">Acesso Pendente</h3>
                 <p style="color: #94a3b8; font-size: 0.9rem; line-height: 1.5; margin: 0;">O seu cadastro foi realizado com sucesso, mas ainda precisa ser <b>aprovado pelo administrador</b> antes de você acessar a plataforma.</p>
-                <div style="background: rgba(255, 255, 255, 0.05); padding: 0.75rem 1rem; border-radius: 4px; font-size: 0.8rem; font-family: monospace; color: #f8fafc; border: 1px solid rgba(255, 255, 255, 0.1); word-break: break-all;" id="pending-user-email"></div>
-                <button class="btn btn-secondary w-100 mt-2" id="btn-auth-logout" style="padding: 0.6rem; border-radius: 4px; cursor: pointer;">Voltar para Login</button>
+                <div style="background: rgba(13, 18, 30, 0.6); padding: 0.75rem 1rem; border-radius: 8px; font-size: 0.8rem; font-family: monospace; color: #F1F5F9; border: 1px solid rgba(148, 163, 184, 0.18); word-break: break-all;" id="pending-user-email"></div>
+                <button class="btn btn-secondary w-100 mt-2" id="btn-auth-logout" style="padding: 0.65rem; border-radius: 8px; cursor: pointer; border: 1px solid rgba(148,163,184,0.2); background: #20283C; color: #F1F5F9;">Voltar para Login</button>
             </div>
         </div>
     </div>
@@ -104,18 +104,22 @@
     <div class="app-container">
         <!-- Sidebar Navigation -->
         <aside class="sidebar">
-            <div class="logo-container" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
-                <div>
-                    <div class="logo-text">SCIC Web</div>
-                    <div class="logo-sub">Impactos Cruzados</div>
+            <div class="brand-header">
+                <div class="logo-container">
+                    <i class="fa-solid fa-diagram-project logo-icon"></i>
+                    <div>
+                        <div class="logo-text">SCIC Web</div>
+                        <div class="logo-sub">Impactos Cruzados</div>
+                    </div>
                 </div>
-                <button class="btn btn-secondary btn-small" id="btn-toggle-theme" title="Alternar Tema" style="padding: 0.4rem 0.75rem; border-radius: 4px; font-size: 0.8rem; font-weight: 600; display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0; cursor: pointer;">
-                    <i class="fa-solid fa-sun"></i> <span id="theme-btn-text">Modo Claro</span>
-                </button>
             </div>
             
-            <ul class="nav-menu" style="display: flex; flex-direction: column; gap: 0.5rem; flex-grow: 1;">
-                <li class="nav-item active" data-target="section-config">
+            <ul class="nav-menu" style="display: flex; flex-direction: column; gap: 0.45rem; flex-grow: 1;">
+                <li class="nav-item active" id="nav-item-projects" data-target="section-projects">
+                    <i class="fa-solid fa-folder-open"></i>
+                    <span>Meus Projetos</span>
+                </li>
+                <li class="nav-item" id="nav-item-config" data-target="section-config">
                     <i class="fa-solid fa-sliders"></i>
                     <span>Configuração</span>
                 </li>
@@ -131,28 +135,101 @@
                     <i class="fa-solid fa-chart-line"></i>
                     <span>Resultados</span>
                 </li>
-                <li class="nav-item" id="nav-item-admin" data-target="section-admin" style="display: none; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 0.75rem; margin-top: 0.25rem;">
+                <li class="nav-item" id="nav-item-motricidade" data-target="section-motricidade">
+                    <i class="fa-solid fa-compass-drafting"></i>
+                    <span>Motricidade x Dependência</span>
+                </li>
+                <li class="nav-item" id="nav-item-admin" data-target="section-admin" style="display: none; border-top: 1px solid var(--border-soft); padding-top: 0.75rem; margin-top: 0.25rem;">
                     <i class="fa-solid fa-user-shield"></i>
                     <span>Administrador</span>
                 </li>
-                <li class="nav-item" id="nav-item-logout" style="margin-top: auto; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 0.75rem; color: var(--accent-danger) !important;">
-                    <i class="fa-solid fa-right-from-bracket"></i>
+
+                <!-- Sidebar Active Project Card (above Logout divider) -->
+                <li style="margin-top: auto; padding-top: 0.75rem; list-style: none;">
+                    <div id="active-project-bar" class="active-project-bar sidebar-project-card">
+                        <div class="active-project-info">
+                            <div class="sidebar-project-kicker">
+                                <i class="fa-solid fa-folder-open" style="color: var(--accent-primary);"></i>
+                                <span class="active-project-label">Projeto Ativo</span>
+                            </div>
+                            <strong id="active-project-name" class="sidebar-project-name">Rascunho sem projeto</strong>
+                            <span id="active-project-status" class="project-status-pill status-draft">Não salvo na nuvem</span>
+                        </div>
+                        <div class="active-project-actions">
+                            <button class="btn btn-primary btn-small w-100" id="btn-save-project" title="Salva todas as alterações na nuvem (Ctrl+S / Cmd+S)">
+                                <i class="fa-solid fa-cloud-arrow-up"></i> <span id="btn-save-project-text">Salvar Projeto</span>
+                            </button>
+                            <div class="sidebar-project-subactions">
+                                <button class="btn btn-secondary btn-small" id="btn-bar-new-project" title="Cria um novo projeto em branco">
+                                    <i class="fa-solid fa-plus"></i> Novo
+                                </button>
+                                <button class="btn btn-secondary btn-small" id="btn-bar-open-projects" title="Voltar para a lista de projetos salvos">
+                                    <i class="fa-solid fa-folder-tree"></i> Projetos
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </li>
+
+                <li class="nav-item" id="nav-item-logout" style="margin-top: 0.35rem; border-top: 1px solid var(--border-soft); padding-top: 0.75rem; color: #f87171 !important;">
+                    <i class="fa-solid fa-right-from-bracket" style="color: #f87171;"></i>
                     <span>Sair da Conta</span>
                 </li>
             </ul>
 
             <div class="sidebar-footer">
-                <p>Plataforma SCIC Web</p>
-                <p style="font-size: 0.7rem; margin-top: 0.25rem; line-height: 1.3;">Simulador de Cenários por Impactos Cruzados • v1.0</p>
-                <p style="font-size: 0.65rem; margin-top: 0.25rem; opacity: 0.6;">Copyright © Vinicius Janick 2026</p>
+                <button class="btn btn-secondary btn-small" id="btn-toggle-theme" title="Alternar Tema" style="display: flex; align-items: center; justify-content: center; gap: 0.4rem; cursor: pointer; width: 100%; margin-bottom: 1rem;">
+                    <i class="fa-solid fa-sun"></i> <span id="theme-btn-text">Modo Claro</span>
+                </button>
+                <p style="font-weight: 600; color: var(--text-primary);">Plataforma SCIC Web</p>
+                <p style="font-size: 0.7rem; margin-top: 0.25rem; line-height: 1.35;">Simulador de Cenários por Impactos Cruzados • v2.0.3</p>
+                <p style="font-size: 0.65rem; margin-top: 0.35rem; opacity: 0.65;">Copyright © Vinicius Janick 2026</p>
             </div>
         </aside>
 
         <!-- Main Content Area -->
         <main class="main-content">
 
+            <!-- PROJECTS SECTION (Landing Screen after Login) -->
+            <section id="section-projects" class="content-section active">
+                <div class="section-header" style="flex-wrap: wrap; gap: 1rem;">
+                    <div>
+                        <h1 class="section-title">Meus Projetos</h1>
+                        <p class="section-desc">Crie, abra e gerencie seus projetos salvos na nuvem. Todos os eventos, matrizes e análises de motricidade ficam preservados na sua conta.</p>
+                    </div>
+                    <div class="header-actions" style="flex-wrap: wrap;">
+                        <button class="btn btn-secondary btn-small" id="btn-refresh-projects" title="Recarrega a lista de projetos do servidor">
+                            <i class="fa-solid fa-rotate"></i> Atualizar
+                        </button>
+                        <button class="btn btn-primary btn-small" id="btn-create-project">
+                            <i class="fa-solid fa-plus"></i> Criar Projeto
+                        </button>
+                    </div>
+                </div>
+
+                <div id="projects-loading" class="glass-card" style="display: none; text-align: center; padding: 3rem;">
+                    <div class="spinner" style="margin: 0 auto 1rem auto; width: 36px; height: 36px;"></div>
+                    <p style="color: var(--text-secondary);">Carregando seus projetos...</p>
+                </div>
+
+                <div id="projects-empty" class="glass-card" style="display: none; text-align: center; padding: 3.5rem 2rem;">
+                    <i class="fa-solid fa-folder-plus" style="font-size: 3rem; color: var(--accent-primary); opacity: 0.85; margin-bottom: 1rem; display: block;"></i>
+                    <h3 style="font-family: var(--font-heading); margin-bottom: 0.5rem;">Nenhum projeto salvo ainda</h3>
+                    <p style="color: var(--text-secondary); max-width: 480px; margin: 0 auto 1.5rem auto; font-size: 0.92rem;">
+                        Crie seu primeiro projeto para salvar permanentemente os eventos, descrições, matrizes de impacto de ocorrência/não ocorrência e o plano de motricidade x dependência.
+                    </p>
+                    <button class="btn btn-primary" id="btn-create-first-project">
+                        <i class="fa-solid fa-plus"></i> Criar Primeiro Projeto
+                    </button>
+                </div>
+
+                <div id="projects-grid" class="projects-grid">
+                    <!-- Dynamic project cards rendered by script.js -->
+                </div>
+            </section>
+
             <!-- CONFIGURATION SECTION -->
-            <section id="section-config" class="content-section active">
+            <section id="section-config" class="content-section">
                 <div class="section-header">
                     <div>
                         <h1 class="section-title">Configurações do Cenário</h1>
@@ -204,14 +281,14 @@
                             <span class="input-helper-text" style="margin-left: 1.5rem; display: block;">Simula 4 rodadas bloqueando as variáveis selecionadas.</span>
                         </div>
 
-                        <div id="orthogonal-selectors-panel" class="mt-3" style="display: none; flex-direction: column; gap: 0.75rem; background: rgba(15, 23, 42, 0.3); padding: 0.75rem; border-radius: 4px; border: 1px solid var(--border-color);">
+                        <div id="orthogonal-selectors-panel" class="mt-3" style="display: none; flex-direction: column; gap: 0.75rem; background: var(--bg-subcard); padding: 0.85rem; border-radius: 8px; border: 1px solid var(--border-color);">
                             <div class="form-group mb-0">
                                 <label class="form-label" for="select-ortho-a" style="font-size: 0.75rem;">Variável A (Eixo X)</label>
-                                <select id="select-ortho-a" class="custom-select mt-1" style="font-size: 0.8rem; padding: 0.3rem 0.5rem; width: 100%; border-radius: 4px;"></select>
+                                <select id="select-ortho-a" class="custom-select mt-1" style="font-size: 0.82rem; padding: 0.4rem 0.6rem; width: 100%; border-radius: 8px;"></select>
                             </div>
                             <div class="form-group mb-0">
                                 <label class="form-label" for="select-ortho-b" style="font-size: 0.75rem;">Variável B (Eixo Y)</label>
-                                <select id="select-ortho-b" class="custom-select mt-1" style="font-size: 0.8rem; padding: 0.3rem 0.5rem; width: 100%; border-radius: 4px;"></select>
+                                <select id="select-ortho-b" class="custom-select mt-1" style="font-size: 0.82rem; padding: 0.4rem 0.6rem; width: 100%; border-radius: 8px;"></select>
                             </div>
                         </div>
 
@@ -227,11 +304,12 @@
                             <table class="custom-table" id="table-events">
                                 <thead>
                                     <tr>
-                                        <th style="width: 80px;">ID</th>
-                                        <th>Nome do Evento</th>
-                                        <th style="width: 140px;">Prob. Inicial (0-1)</th>
-                                        <th style="width: 180px;">Forçar Estado</th>
-                                        <th style="width: 160px;">Ordem Avaliação</th>
+                                        <th style="width: 60px;">ID</th>
+                                        <th style="min-width: 170px;">Título do Evento</th>
+                                        <th style="min-width: 210px;">Descrição do Evento</th>
+                                        <th style="width: 115px;">Prob. Inicial</th>
+                                        <th style="width: 165px;">Forçar Estado</th>
+                                        <th style="width: 135px;">Ordem</th>
                                     </tr>
                                 </thead>
                                 <tbody id="tbody-events">
@@ -514,6 +592,112 @@
                         </div>
                     </div>
                 </div>
+            </section>
+
+            <!-- MOTRICIDADE X DEPENDENCIA SECTION -->
+            <section id="section-motricidade" class="content-section">
+                <div class="section-header" style="flex-wrap: wrap; gap: 1rem;">
+                    <div>
+                        <h1 class="section-title">Plano de Motricidade x Dependência</h1>
+                    </div>
+                    <div class="header-actions" style="align-items: center; flex-wrap: wrap;">
+                        <div class="mot-control-inline">
+                            <label for="mot-n-variaveis" class="form-label" style="margin: 0; font-size: 0.75rem; white-space: nowrap;">Nº Variáveis:</label>
+                            <input type="number" id="mot-n-variaveis" class="form-input" min="2" max="20" value="5" style="width: 68px; padding: 0.4rem 0.5rem; text-align: center; font-weight: 600;">
+                        </div>
+                        <button class="btn btn-secondary btn-small" id="btn-mot-reset" title="Zera todos os valores da matriz de Motricidade x Dependência">
+                            <i class="fa-solid fa-eraser"></i> Zerar Matriz
+                        </button>
+                        <button class="btn btn-secondary btn-small" id="btn-import-xlsx-motricidade" title="Importa uma matriz de Motricidade x Dependência em Excel (.xlsx)">
+                            <i class="fa-solid fa-file-import"></i> Importar XLSX
+                        </button>
+                        <button class="btn btn-secondary btn-small" id="btn-export-xlsx-motricidade" title="Exporta a matriz e a classificação de Motricidade x Dependência em Excel (.xlsx)">
+                            <i class="fa-solid fa-file-excel"></i> Exportar XLSX
+                        </button>
+                        <input type="file" id="file-import-motricidade-xlsx" style="display: none;" accept=".xlsx,.xls,.xlsm">
+                    </div>
+                </div>
+
+                <!-- Live Side-by-Side Workspace: Matrix (Left) + Scatter Chart (Right) -->
+                <div class="mot-workspace-grid">
+                    <!-- Editable Live Matrix Card -->
+                    <div class="glass-card" style="display: flex; flex-direction: column; min-width: 0;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
+                            <h3 style="font-family: var(--font-heading);">Matriz de Impactos (-5 a +5)</h3>
+                            <span class="event-badge" style="font-size: 0.72rem; font-weight: 500;">Linha ➔ Coluna • Soma |x|</span>
+                        </div>
+                        <div class="matrix-container" style="padding: 0.25rem 0; flex-grow: 1;">
+                            <table class="matrix-table mot-matrix-table" id="table-matrix-motricidade">
+                                <!-- Dynamically generated by script.js -->
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Live Scatter Chart Card -->
+                    <div class="glass-card" style="display: flex; flex-direction: column; min-width: 0;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
+                            <h3 style="font-family: var(--font-heading);">Mapa Cartesiano</h3>
+                            <span id="motricidade-avg-badge" class="event-badge" style="font-size: 0.75rem; font-weight: 500;">Média de Corte: 0.00</span>
+                        </div>
+                        <div class="chart-wrapper" style="min-height: 440px; flex-grow: 1;">
+                            <canvas id="chart-motricidade"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live Active Cell Pair Cards (Origin Event & Target Event) -->
+                <div class="mot-pair-cards-grid" id="mot-pair-cards">
+                    <div class="glass-card mot-event-card mot-event-origin" id="mot-card-origin">
+                        <div class="mot-event-card-header">
+                            <div class="mot-event-card-role">
+                                <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                                <span>Evento de Origem (Linha)</span>
+                            </div>
+                            <span class="event-badge" id="mot-card-origin-id">—</span>
+                        </div>
+                        <h4 class="mot-event-card-title" id="mot-card-origin-title">Selecione uma célula na matriz</h4>
+                        <p class="mot-event-card-desc" id="mot-card-origin-desc">Clique ou navegue até uma célula da matriz acima para visualizar o título e a descrição do evento de origem (linha).</p>
+                    </div>
+
+                    <div class="glass-card mot-event-card mot-event-target" id="mot-card-target">
+                        <div class="mot-event-card-header">
+                            <div class="mot-event-card-role">
+                                <i class="fa-solid fa-bullseye"></i>
+                                <span>Evento Alvo (Coluna)</span>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 0.45rem;">
+                                <span id="mot-card-impact-badge" class="mot-impact-pill" style="display: none;">Impacto: 0</span>
+                                <span class="event-badge" id="mot-card-target-id">—</span>
+                            </div>
+                        </div>
+                        <h4 class="mot-event-card-title" id="mot-card-target-title">Selecione uma célula na matriz</h4>
+                        <p class="mot-event-card-desc" id="mot-card-target-desc">Clique ou navegue até uma célula da matriz acima para visualizar o título e a descrição do evento alvo (coluna).</p>
+                    </div>
+                </div>
+
+                <!-- Classification Table -->
+                <div class="glass-card">
+                    <h3 class="mb-4" style="font-family: var(--font-heading);">Classificação Estrutural das Variáveis</h3>
+                    <div class="table-container">
+                        <table class="custom-table" id="table-motricidade">
+                            <thead>
+                                <tr>
+                                    <th style="width: 65px;">ID</th>
+                                    <th style="min-width: 170px;">Variável</th>
+                                    <th style="min-width: 220px;">Descrição</th>
+                                    <th style="text-align: right; width: 140px;">Motricidade (Σ|Linha|)</th>
+                                    <th style="text-align: right; width: 140px;">Dependência (Σ|Coluna|)</th>
+                                    <th style="text-align: center; width: 185px;">Classificação (Quadrante)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-motricidade">
+                                <!-- Dynamic rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
             <!-- ADMIN SECTION -->
             <section id="section-admin" class="content-section">
                 <div class="section-header">
@@ -567,6 +751,30 @@
         </main>
     </div>
 
+    <!-- Project Create / Rename Modal -->
+    <div id="project-modal-overlay" class="modal-overlay" style="display: none;">
+        <div class="glass-card modal-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <h3 id="project-modal-title" style="font-family: var(--font-heading); font-size: 1.25rem;">Criar Novo Projeto</h3>
+                <button type="button" id="btn-close-project-modal" class="btn-icon-close" title="Fechar">&times;</button>
+            </div>
+            <form id="form-project-modal" style="display: flex; flex-direction: column; gap: 1rem;">
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="project-modal-name">Nome do Projeto</label>
+                    <input type="text" id="project-modal-name" class="form-input" placeholder="Ex: Cenários Geopolíticos 2035" required maxlength="120">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="project-modal-desc">Descrição (Opcional)</label>
+                    <textarea id="project-modal-desc" class="form-input" rows="3" placeholder="Breve objetivo, horizonte temporal ou notas sobre o projeto..." style="resize: vertical;"></textarea>
+                </div>
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem;">
+                    <button type="button" class="btn btn-secondary btn-small" id="btn-cancel-project-modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary btn-small" id="btn-submit-project-modal">Criar Projeto</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Spinner Loading Overlay -->
     <div class="loading-overlay" id="loading-overlay">
         <div class="spinner"></div>
@@ -578,6 +786,6 @@
     </div>
 
     <!-- Javascript Logic -->
-    <script src="script.js"></script>
+    <script src="script.js?v=2.0.3"></script>
 </body>
 </html>
