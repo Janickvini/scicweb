@@ -139,10 +139,6 @@
                     <i class="fa-solid fa-table-cells-large"></i>
                     <span>Motricidade x Dependência</span>
                 </li>
-                <li class="nav-item" id="nav-item-admin" data-target="section-admin" style="display: none; border-top: 1px solid var(--border-soft); padding-top: 0.75rem; margin-top: 0.25rem;">
-                    <i class="fa-solid fa-user-shield"></i>
-                    <span>Administrador</span>
-                </li>
 
                 <!-- Sidebar Active Project Card (above Logout divider) -->
                 <li style="margin-top: auto; padding-top: 0.75rem; list-style: none;">
@@ -181,9 +177,12 @@
                 <button class="btn btn-secondary btn-small" id="btn-toggle-theme" title="Alternar Tema" style="display: flex; align-items: center; justify-content: center; gap: 0.4rem; cursor: pointer; width: 100%; margin-bottom: 1rem;">
                     <i class="fa-solid fa-sun"></i> <span id="theme-btn-text">Modo Claro</span>
                 </button>
-                <p style="font-weight: 600; color: var(--text-primary);">Plataforma SCIC Web</p>
-                <p style="font-size: 0.7rem; margin-top: 0.25rem; line-height: 1.35;">Simulador de Cenários por Impactos Cruzados • v2.0.5</p>
-                <p style="font-size: 0.65rem; margin-top: 0.35rem; opacity: 0.65;">Copyright © Vinicius Janick 2026</p>
+                <p style="font-size: 0.72rem; line-height: 1.5; color: var(--text-muted);">
+                    © 2026 VJ Futuros<br>
+                    Desenvolvido por <strong>Vinicius Janick</strong><br>
+                    Operacionalizado via <strong>Google Antigravity</strong><br>
+                    <span style="font-weight: 600; color: var(--text-primary);">v. 2.0.6</span>
+                </p>
             </div>
         </aside>
 
@@ -696,57 +695,6 @@
                     </div>
                 </div>
             </section>
-
-            <!-- ADMIN SECTION -->
-            <section id="section-admin" class="content-section">
-                <div class="section-header">
-                    <div>
-                        <h1 class="section-title">Controle de Usuários</h1>
-                        <p class="section-desc">Aprove e gerencie o acesso de usuários à plataforma.</p>
-                    </div>
-                </div>
-
-                <div class="glass-card" style="padding: 2rem;">
-                    <h3 class="mb-4" style="font-family: var(--font-heading); display: flex; align-items: center; gap: 0.5rem; color: var(--text-primary);">
-                        <i class="fa-solid fa-users" style="color: var(--accent-primary);"></i> Usuários Pendentes de Aprovação
-                    </h3>
-                    <div class="table-container">
-                        <table class="custom-table">
-                            <thead>
-                                <tr>
-                                    <th>E-mail do Usuário</th>
-                                    <th style="width: 200px; text-align: center;">Duração do Acesso</th>
-                                    <th style="width: 150px; text-align: center;">Ações</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tbody-pending-users">
-                                <!-- Dynamic rows -->
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <div class="glass-card mt-4" style="padding: 2rem;">
-                    <h3 class="mb-4" style="font-family: var(--font-heading); display: flex; align-items: center; gap: 0.5rem; color: var(--text-primary);">
-                        <i class="fa-solid fa-user-check" style="color: var(--accent-success);"></i> Usuários Aprovados
-                    </h3>
-                    <div class="table-container">
-                        <table class="custom-table">
-                            <thead>
-                                <tr>
-                                    <th>E-mail do Usuário</th>
-                                    <th style="width: 120px; text-align: center;">Privilégio</th>
-                                    <th style="width: 220px; text-align: center;">Validade do Acesso</th>
-                                    <th style="width: 150px; text-align: center;">Ações</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tbody-approved-users">
-                                <!-- Dynamic rows -->
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </section>
         </main>
     </div>
 
@@ -785,6 +733,6 @@
     </div>
 
     <!-- Javascript Logic -->
-    <script src="script.js?v=2.0.5"></script>
+    <script src="script.js?v=2.0.6"></script>
 </body>
 </html>

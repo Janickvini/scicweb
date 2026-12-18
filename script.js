@@ -2233,23 +2233,14 @@ async function fetchProfileAndSetupUI(user) {
     currentUserProfile = data;
     
     const now = new Date();
-    const isExpired = data.expires_at ? new Date(data.expires_at) < now : false;
+    const isExpired = data.expires_scic ? new Date(data.expires_scic) < now : false;
     
-    if (!data.is_approved || isExpired) {
+    if (!data.approved_scic || isExpired) {
         // Autenticado, mas não aprovado pelo administrador ou expirado
         showAuthForm("pending", user.email, isExpired);
     } else {
         // Autenticado e Aprovado
         hideAuthOverlay();
-        
-        // Exibe o painel de administrador se for admin
-        const navAdmin = document.getElementById("nav-item-admin");
-        if (data.is_admin) {
-            if (navAdmin) navAdmin.style.display = "block";
-            loadAdminUsersList();
-        } else {
-            if (navAdmin) navAdmin.style.display = "none";
-        }
 
         // Carrega os projetos salvos do usuário (ProjectsIC) e exibe a tela inicial de projetos
         await loadUserProjects();
@@ -2308,165 +2299,6 @@ function showAuthForm(view, email = "", isExpired = false) {
 function hideAuthOverlay() {
     const overlay = document.getElementById("auth-overlay");
     if (overlay) overlay.style.display = "none";
-}
-
-// Carrega a lista de usuários pendentes e aprovados no Painel do Administrador
-async function loadAdminUsersList() {
-    const tbodyPending = document.getElementById("tbody-pending-users");
-    const tbodyApproved = document.getElementById("tbody-approved-users");
-    if (!tbodyPending || !tbodyApproved) return;
-    
-    tbodyPending.innerHTML = "";
-    tbodyApproved.innerHTML = "";
-
-    const { data: users, error } = await supabaseClient
-        .from('profiles')
-        .select('*')
-        .order('email', { ascending: true });
-    
-    if (error) {
-        console.error("Erro ao listar usuários:", error);
-        return;
-    }
-
-    users.forEach(user => {
-        if (user.id === currentUser.id) {
-            // Renderiza o próprio administrador na tabela sem ações administrativas
-            const tr = document.createElement("tr");
-            tr.innerHTML = `
-                <td>${user.email} (Você)</td>
-                <td style="text-align: center;"><span class="badge" style="background: var(--accent-success); color: white; padding: 0.25rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: bold;">ADMIN</span></td>
-                <td style="text-align: center;"><span style="color: var(--text-muted); font-size: 0.9rem;">Vitalício</span></td>
-                <td style="text-align: center; color: var(--text-muted); font-size: 0.8rem; font-style: italic;">Inalterável</td>
-            `;
-            tbodyApproved.appendChild(tr);
-            return;
-        }
-
-        const tr = document.createElement("tr");
-        if (!user.is_approved) {
-            // Usuários pendentes de aprovação
-            tr.innerHTML = `
-                <td>${user.email}</td>
-                <td style="text-align: center;">
-                    <select class="custom-select duration-select" data-id="${user.id}" style="font-size: 0.8rem; padding: 0.3rem 0.5rem; width: 100%; border-radius: 6px; background: rgba(255,255,255,0.03); color: var(--text-primary); border: 1px solid var(--border-color);">
-                        <option value="lifetime">Vitalício</option>
-                        <option value="1h">1 hora</option>
-                        <option value="1d">1 dia</option>
-                        <option value="7d">7 dias</option>
-                        <option value="30d">30 dias</option>
-                    </select>
-                </td>
-                <td style="text-align: center;">
-                    <button class="btn btn-success btn-small btn-approve-user" data-id="${user.id}" style="background-color: var(--accent-success); border-color: transparent; cursor: pointer; color: white;">
-                        <i class="fa-solid fa-check"></i> Aprovar Acesso
-                    </button>
-                </td>
-            `;
-            tbodyPending.appendChild(tr);
-        } else {
-            // Usuários já aprovados
-            const badge = user.is_admin ? "ADMIN" : "USUÁRIO";
-            const badgeColor = user.is_admin ? "var(--accent-success)" : "rgba(255,255,255,0.08)";
-            const badgeTextColor = user.is_admin ? "#ffffff" : "var(--text-primary)";
-            const roleBtnText = user.is_admin ? "Remover Admin" : "Tornar Admin";
-            
-            // Formatar validade do acesso
-            let validityText = "";
-            if (!user.expires_at) {
-                validityText = `<span style="color: var(--text-muted); font-size: 0.9rem;">Vitalício</span>`;
-            } else {
-                const expiryDate = new Date(user.expires_at);
-                const now = new Date();
-                const formattedDate = expiryDate.toLocaleString();
-                if (expiryDate < now) {
-                    validityText = `<span style="color: var(--accent-danger); font-weight: 600; font-size: 0.9rem;"><i class="fa-solid fa-hourglass-end"></i> Expirado (${formattedDate})</span>`;
-                } else {
-                    validityText = `<span style="font-weight: 500; font-size: 0.9rem;">${formattedDate}</span>`;
-                }
-            }
-            
-            tr.innerHTML = `
-                <td>${user.email}</td>
-                <td style="text-align: center;">
-                    <span class="badge" style="background: ${badgeColor}; color: ${badgeTextColor} !important; padding: 0.25rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: bold;">${badge}</span>
-                </td>
-                <td style="text-align: center;">
-                    ${validityText}
-                </td>
-                <td style="text-align: center; display: flex; gap: 0.5rem; justify-content: center; align-items: center;">
-                    <button class="btn btn-secondary btn-small btn-toggle-admin-user" data-id="${user.id}" data-admin="${user.is_admin}" style="cursor: pointer;">
-                        ${roleBtnText}
-                    </button>
-                    <button class="btn btn-danger btn-small btn-reject-user" data-id="${user.id}" style="background-color: var(--accent-danger); border-color: transparent; color: white; cursor: pointer;">
-                        <i class="fa-solid fa-user-slash"></i> Revogar Acesso
-                    </button>
-                </td>
-            `;
-            tbodyApproved.appendChild(tr);
-        }
-    });
-
-    // Associar os eventos das ações administrativas
-    document.querySelectorAll(".btn-approve-user").forEach(btn => {
-        btn.addEventListener("click", async () => {
-            const userId = btn.getAttribute("data-id");
-            
-            // Ler a duração selecionada
-            const selectDuration = document.querySelector(`.duration-select[data-id="${userId}"]`);
-            const duration = selectDuration ? selectDuration.value : "lifetime";
-            
-            let expires_at = null;
-            if (duration !== "lifetime") {
-                const now = Date.now();
-                let durationMs = 0;
-                if (duration === "1h") durationMs = 60 * 60 * 1000;
-                else if (duration === "1d") durationMs = 24 * 60 * 60 * 1000;
-                else if (duration === "7d") durationMs = 7 * 24 * 60 * 60 * 1000;
-                else if (duration === "30d") durationMs = 30 * 24 * 60 * 60 * 1000;
-                
-                expires_at = new Date(now + durationMs).toISOString();
-            }
-            
-            const { error } = await supabaseClient
-                .from('profiles')
-                .update({ is_approved: true, expires_at: expires_at })
-                .eq('id', userId);
-                
-            if (error) {
-                alert("Erro ao aprovar usuário: " + error.message);
-            } else {
-                loadAdminUsersList();
-            }
-        });
-    });
-
-    document.querySelectorAll(".btn-reject-user").forEach(btn => {
-        btn.addEventListener("click", async () => {
-            if (confirm("Tem certeza que deseja revogar o acesso deste usuário? Ele será deslogado e bloqueado imediatamente.")) {
-                const userId = btn.getAttribute("data-id");
-                const { error } = await supabaseClient.from('profiles').update({ is_approved: false }).eq('id', userId);
-                if (error) {
-                    alert("Erro ao revogar usuário: " + error.message);
-                } else {
-                    loadAdminUsersList();
-                }
-            }
-        });
-    });
-
-    document.querySelectorAll(".btn-toggle-admin-user").forEach(btn => {
-        btn.addEventListener("click", async () => {
-            const userId = btn.getAttribute("data-id");
-            const isAdmin = btn.getAttribute("data-admin") === "true";
-            const { error } = await supabaseClient.from('profiles').update({ is_admin: !isAdmin }).eq('id', userId);
-            if (error) {
-                alert("Erro ao alterar privilégio: " + error.message);
-            } else {
-                loadAdminUsersList();
-            }
-        });
-    });
 }
 
 // ==========================================================================
@@ -3556,7 +3388,7 @@ function serializeProjectData() {
     }
 
     return {
-        version: "2.0.5",
+        version: "2.0.6",
         nEventos: nEventos,
         nSimulacoes: nSimulacoes,
         events: events.map((e, idx) => ({
